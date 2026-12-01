@@ -1,0 +1,8 @@
+<h1>Pixel installation tester</h1><p class="sub">Sends <b>test</b> events (<code>test=1</code>) — they verify installation in Admin › Tracking &amp; Pixels but never create conversions.</p>
+<div class="card"><div id="btns" class="grid"></div><p class="muted" id="out" style="margin-top:12px"></p></div>
+<script>
+['signup_completed','event_registration_completed','competition_registration_completed','application_submitted','payment_completed'].forEach(function(ev){
+  var b=document.createElement('button'); b.textContent='Test '+ev; b.style.margin='0';
+  b.onclick=function(){ TrustTrack.debug(true); TrustTrack.test(ev).then(function(r){ document.getElementById('out').textContent=ev+': '+r.status+(r.detail?' — '+r.detail:''); ttLog('test '+ev+' → '+r.status); }); };
+  document.getElementById('btns').appendChild(b); });
+</script>

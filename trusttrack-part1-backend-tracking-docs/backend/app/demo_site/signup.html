@@ -1,0 +1,3 @@
+<h1>Create your account</h1><p class="sub">Fires <code>signup_completed</code> after the (simulated) account creation succeeds.</p>
+<form class="card" id="f"><label>Full name</label><input name="name" required value="Sandbox User"><label>Email</label><input name="email" type="email" required value="user@example.test"><label>Password</label><input type="password" required value="password123"><button type="submit">Create account</button></form>
+<script>simulateSuccess(document.getElementById('f'), 'signup_completed');</script>

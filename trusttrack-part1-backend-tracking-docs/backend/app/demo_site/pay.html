@@ -1,0 +1,3 @@
+<h1>Checkout</h1><p class="sub">Fires <code>payment_completed</code> with the order value once payment is confirmed.</p>
+<form class="card" id="f"><label>Amount (INR)</label><input name="amount" type="number" value="499" min="1"><label>Card (sandbox)</label><input value="4111 1111 1111 1111"><button type="submit">Pay now</button></form>
+<script>simulateSuccess(document.getElementById('f'), 'payment_completed', function(f){ return {value: Number(f.amount.value)}; });</script>

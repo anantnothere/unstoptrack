@@ -1,0 +1,36 @@
+<!--
+  TrustTrack conversion pixel — Application Submission
+  Event key: application_submitted
+  Trigger:   A user has successfully submitted an application.
+
+  This is an INSTALLATION EXAMPLE that uses the shared global tracker (trusttrack.js).
+  It is not a separate tracking system. Prerequisite: the global snippet is installed on
+  every page (see docs/UNSTOP_TECHNICAL_PIXEL_INTEGRATION_GUIDE.md, step 1).
+
+  Fire it ONLY after Unstop's application has confirmed the action succeeded
+  (e.g. in the success callback of the API call), not merely when a URL loads.
+  Replace every <PLACEHOLDER> with Unstop's real value.
+-->
+
+<!-- Option A (recommended): call from Unstop's own success handler ------------------ -->
+<script>
+  // <UNSTOP_SUCCESS_HANDLER>: run where Unstop's code already knows the action succeeded
+  function onUnstopApplicationSuccess(<UNSTOP_RESULT>) {
+    TrustTrack.track("application_submitted", {
+      dedupe_key: <UNSTOP_RESULT>.<UNSTOP_RECORD_ID_FIELD>
+    });
+  }
+</script>
+
+<!-- Option B: server-rendered confirmation view that renders ONLY after success ------- -->
+<!-- The template engine must output the real record id; reloading the page is safe because
+     the same dedupe_key produces the same event_id (de-duplicated in the browser and server). -->
+<script>
+  TrustTrack.track("application_submitted", { dedupe_key: "<UNSTOP_RECORD_ID>" });
+</script>
+
+<!--
+  Why not a plain <img src=".../pixel.gif">? A static image tag cannot read the Click ID that
+  trusttrack.js stored in first-party storage. TrustTrack.track() reads it and loads:
+    https://tracker.yourdomain.com/pixel.gif?event=application_submitted&event_id=EVT_application_submitted_<id>&click_id=CLK_...&ts=...&v=1.0.0
+-->

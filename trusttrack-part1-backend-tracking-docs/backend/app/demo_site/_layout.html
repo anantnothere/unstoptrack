@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sandbox · Synthetic Unstop environment</title>
+<!-- TrustTrack global tracker: exactly the snippet Unstop installs -->
+<script>
+  window.TrustTrackConfig = { endpoint: "{{TRACKER_URL}}", debug: /tt_debug=1/.test(location.search) };
+  window.TrustTrack = window.TrustTrack || { q: [], track: function () { this.q.push(arguments); } };
+</script>
+<script src="{{TRACKER_URL}}/v1/trusttrack.js" async></script>
+<script>/* sandbox helpers (defined before page scripts) */
+function ttRefresh(){ if(!window.TrustTrack||!TrustTrack.getAttribution) return;
+  var a=TrustTrack.getAttribution(); document.getElementById('tt-cid').textContent=TrustTrack.getClickId()||'none (organic visitor)';
+  document.getElementById('tt-hist').textContent=a.clicks.length; }
+function ttLog(msg){ var d=document.createElement('div'); d.textContent=new Date().toLocaleTimeString()+' '+msg; document.getElementById('tt-log').prepend(d); }
+window.addEventListener('trusttrack:ready', ttRefresh);
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(ttRefresh, 600);
+  document.getElementById('tt-reset').onclick=function(e){e.preventDefault(); TrustTrack.reset(); ttRefresh(); ttLog('attribution cleared');}; });
+// Simulates Unstop's backend confirming the action, then fires the event ON SUCCESS ONLY.
+function simulateSuccess(form, eventName, buildOpts){
+  form.addEventListener('submit', function(e){ e.preventDefault(); var btn=form.querySelector('button'); btn.disabled=true; btn.textContent='Submitting…';
+    setTimeout(function(){ // <- stands in for Unstop's API call resolving successfully
+      var recordId='SBX'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      var opts=Object.assign({dedupe_key:recordId}, buildOpts?buildOpts(form):{});
+      Promise.resolve(TrustTrack.track(eventName, opts)).then(function(r){ r=r||{status:'queued'}; ttLog(eventName+' → '+(r.status||'sent')+(r.detail?' ('+r.detail+')':'')); ttRefresh(); });
+      form.outerHTML='<div class="card ok"><b>Success.</b> Record <code>'+recordId+'</code> created. The <code>'+eventName+'</code> conversion event has been sent to TrustTrack.</div>';
+    }, 500); });
+}
+</script>
+<style>
+:root{--y:#FFB900;--n:#174A80;--t:#356B76;--bg:#F4F6F8;--b:#E5E9EF;--c:#202B3C}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--c)}
+.banner{background:#202B3C;color:#fff;font-size:12px;text-align:center;padding:6px}
+header{background:#fff;border-bottom:1px solid var(--b)}.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+header .wrap{display:flex;align-items:center;gap:20px;height:56px}.logo{font-weight:700;color:var(--n);display:flex;align-items:center;gap:8px;text-decoration:none}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--y);display:inline-block}
+nav a{color:#4a5568;font-size:14px;text-decoration:none;margin-right:14px}nav a:hover{color:var(--n)}
+main{padding:28px 0 60px}h1{font-size:24px;color:var(--n);margin:0 0 6px}p.sub{color:#5b6677;margin:0 0 20px;font-size:14px}
+.card{background:#fff;border:1px solid var(--b);border-radius:12px;padding:22px;margin-bottom:16px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 6px}input,select{width:100%;padding:10px 12px;border:1px solid var(--b);border-radius:8px;font-size:14px}
+button{background:var(--y);color:#202B3C;border:0;padding:11px 18px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;margin-top:16px}
+button:disabled{opacity:.6}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.tag{display:inline-block;font-size:11px;background:#FFF4D6;color:#8a6100;padding:2px 8px;border-radius:99px;margin-bottom:8px}
+.ok{border-left:4px solid #16a34a;background:#f0fdf4}.muted{color:#6b7280;font-size:13px}
+#tt-panel{position:fixed;right:12px;bottom:12px;width:330px;max-width:calc(100vw - 24px);background:#fff;border:1px solid var(--b);border-radius:10px;font-size:12px;box-shadow:0 6px 24px rgba(23,74,128,.12);z-index:9}
+#tt-panel h4{margin:0;padding:8px 12px;border-bottom:1px solid var(--b);color:var(--n);font-size:12px;display:flex;justify-content:space-between}
+#tt-panel .b{padding:8px 12px;word-break:break-all}#tt-panel code{background:#F4F6F8;padding:1px 4px;border-radius:4px}
+#tt-log div{border-top:1px dashed var(--b);padding:4px 0}
+</style></head>
+<body>
+<div class="banner">SYNTHETIC SANDBOX — simulates an Unstop page for testing TrustTrack. Not affiliated with or a copy of unstop.com.</div>
+<header><div class="wrap"><a class="logo" href="/demo"><span class="dot"></span>Sandbox Portal</a>
+<nav><a href="/demo/signup">Sign up</a><a href="/demo/event">Event</a><a href="/demo/competition">Competition</a><a href="/demo/apply">Apply</a><a href="/demo/pay">Payment</a><a href="/demo/pixel-test">Pixel tester</a></nav></div></header>
+<main><div class="wrap">{{BODY}}</div></main>
+<div id="tt-panel"><h4><span>TrustTrack attribution (debug)</span><a href="#" id="tt-reset" style="color:#b91c1c">reset</a></h4>
+<div class="b">Active Click ID: <code id="tt-cid">—</code><br>History: <span id="tt-hist">0</span> click(s)<div id="tt-log"></div></div></div>
+
+</body></html>

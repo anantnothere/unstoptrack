@@ -1,0 +1,65 @@
+# Render Blueprint: API + tracker (one service), hourly fraud analysis, managed Postgres.
+databases:
+  - name: trusttrack-db
+    plan: basic-256mb
+    databaseName: trusttrack
+    user: trusttrack
+
+services:
+  - type: web
+    name: trusttrack-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: trusttrack-db, property: connectionString }
+      - fromGroup: trusttrack-secrets   # SECRET_KEY, CLICK_ID_SECRET, IP_HASH_SALT (shared with cron)
+      - key: PUBLIC_API_URL          # e.g. https://tracker.yourdomain.com
+        sync: false
+      - key: PUBLIC_TRACKER_URL      # where trusttrack.js + pixel.gif are served
+        sync: false
+      - key: PUBLIC_REDIRECT_URL     # e.g. https://go.yourdomain.com (custom domain on this same service)
+        sync: false
+      - key: FRONTEND_URL            # e.g. https://trusttrack.yourdomain.com (Vercel)
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_DESTINATION_HOSTS
+        value: unstop.com,www.unstop.com
+      - key: ADMIN_EMAIL             # first super admin, created only if none exists
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ENABLE_DEMO
+        value: "false"
+      - key: SMTP_HOST
+        sync: false
+
+  - type: cron
+    name: trusttrack-fraud-analysis
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    schedule: "17 * * * *"
+    dockerCommand: python -m scripts.run_fraud_analysis
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: trusttrack-db, property: connectionString }
+      - fromGroup: trusttrack-secrets
+
+envVarGroups:
+  - name: trusttrack-secrets
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CLICK_ID_SECRET
+        generateValue: true
+      - key: IP_HASH_SALT
+        generateValue: true
