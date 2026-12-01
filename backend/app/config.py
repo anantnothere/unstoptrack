@@ -48,7 +48,9 @@ class Settings:
         self.cookie_domain = os.getenv("COOKIE_DOMAIN") or None
 
         # Public URLs (no trailing slash)
-        self.public_api_url = os.getenv("PUBLIC_API_URL", "http://localhost:8000").rstrip("/")
+        # On Render, RENDER_EXTERNAL_URL (e.g. https://trusttrack-api.onrender.com) is provided automatically
+        self.public_api_url = (os.getenv("PUBLIC_API_URL") or os.getenv("RENDER_EXTERNAL_URL")
+                               or "http://localhost:8000").rstrip("/")
         self.public_redirect_url = os.getenv("PUBLIC_REDIRECT_URL", self.public_api_url).rstrip("/")
         self.public_tracker_url = os.getenv("PUBLIC_TRACKER_URL", self.public_api_url).rstrip("/")
         self.frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")

@@ -1,7 +1,11 @@
-# Render Blueprint: API + tracker (one service), hourly fraud analysis, managed Postgres.
+# Render Blueprint – one-click deploy of the API/tracker + PostgreSQL on Render's FREE plans.
+# Render → New → Blueprint → select this repo. You'll be asked for ADMIN_EMAIL and ADMIN_PASSWORD.
+# The backend's public address is detected automatically (RENDER_EXTERNAL_URL).
+# Upgrade plans (and add a custom domain) before going live with Unstop: free services sleep when idle
+# and free databases expire after 30 days.
 databases:
   - name: trusttrack-db
-    plan: basic-256mb
+    plan: free
     databaseName: trusttrack
     user: trusttrack
 
@@ -9,57 +13,26 @@ services:
   - type: web
     name: trusttrack-api
     runtime: docker
+    plan: free
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
-    plan: starter
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
         value: production
       - key: DATABASE_URL
         fromDatabase: { name: trusttrack-db, property: connectionString }
-      - fromGroup: trusttrack-secrets   # SECRET_KEY, CLICK_ID_SECRET, IP_HASH_SALT (shared with cron)
-      - key: PUBLIC_API_URL          # e.g. https://tracker.yourdomain.com
-        sync: false
-      - key: PUBLIC_TRACKER_URL      # where trusttrack.js + pixel.gif are served
-        sync: false
-      - key: PUBLIC_REDIRECT_URL     # e.g. https://go.yourdomain.com (custom domain on this same service)
-        sync: false
-      - key: FRONTEND_URL            # e.g. https://trusttrack.yourdomain.com (Vercel)
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
-      - key: ALLOWED_DESTINATION_HOSTS
-        value: unstop.com,www.unstop.com
-      - key: ADMIN_EMAIL             # first super admin, created only if none exists
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
-      - key: ENABLE_DEMO
-        value: "false"
-      - key: SMTP_HOST
-        sync: false
-
-  - type: cron
-    name: trusttrack-fraud-analysis
-    runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: .
-    schedule: "17 * * * *"
-    dockerCommand: python -m scripts.run_fraud_analysis
-    envVars:
-      - key: ENVIRONMENT
-        value: production
-      - key: DATABASE_URL
-        fromDatabase: { name: trusttrack-db, property: connectionString }
-      - fromGroup: trusttrack-secrets
-
-envVarGroups:
-  - name: trusttrack-secrets
-    envVars:
       - key: SECRET_KEY
         generateValue: true
       - key: CLICK_ID_SECRET
         generateValue: true
       - key: IP_HASH_SALT
         generateValue: true
+      - key: ADMIN_EMAIL          # your Main Admin login (asked during setup)
+        sync: false
+      - key: ADMIN_PASSWORD       # letters + numbers, 8+ characters (asked during setup)
+        sync: false
+      - key: ALLOWED_DESTINATION_HOSTS
+        value: unstop.com,www.unstop.com
+      - key: WEB_CONCURRENCY
+        value: "1"                # free instances have 512 MB RAM

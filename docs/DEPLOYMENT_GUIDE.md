@@ -17,6 +17,17 @@ Target: **frontend on Vercel**, **API + tracker on Render** (Docker), **managed 
                         Managed PostgreSQL
 ```
 
+## Quick path (free plans, ~20 minutes)
+
+1. **Render:** dashboard.render.com → **New → Blueprint** → select this repo. Enter `ADMIN_EMAIL` and `ADMIN_PASSWORD` when asked, then click **Apply**. This creates the database and the API; secrets are generated and the public address is detected automatically (`RENDER_EXTERNAL_URL`).
+2. **Check** `https://<service>.onrender.com/health` shows `"status":"ok"`.
+3. **Vercel:** vercel.com → **Add New → Project** → import this repo → Root Directory **`frontend`** → env `BACKEND_URL=https://<service>.onrender.com` → **Deploy**.
+4. Sign in on the Vercel URL with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+**Free-plan limits:** the web service sleeps after 15 minutes idle (the first click after that waits ~50 s), and the free database expires after 30 days. Before Unstop installs the tracker, upgrade both plans and add a custom domain (§2). The hourly fraud-analysis cron is not included on the free blueprint; use *Fraud Intelligence → Run analysis now*. Real-time fraud rules always run. On a 512 MB instance, train the advisory ML model from a machine with more memory, or skip it: rules work without it.
+
+The sections below describe the full, manual configuration.
+
 ## 1. Database
 
 Create a managed PostgreSQL instance. Note the connection string. `postgres://` and `postgresql://` URLs are both accepted; the app switches the driver to psycopg 3.
