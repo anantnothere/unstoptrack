@@ -81,6 +81,16 @@ trusttrack/
 * **Phone verification** has no SMS provider; it is a recorded manual procedure.
 * **Not deployed.** I had no Vercel or Render credentials. The Docker image could not be built inside this sandbox because build containers have no network; its start sequence was run natively. It has **not** been load-tested, so don't treat it as production-proven yet.
 
+## Run it in your browser (GitHub Codespaces)
+
+No installs needed. On the repository page click **Code → Codespaces → Create codespace on main**.
+The first start takes about 5–8 minutes. It installs everything, creates a PostgreSQL database and loads synthetic demo data.
+The website then opens on port **3000**; sign in with the demo credentials below.
+
+* To test a referral link in a private/incognito window, open the **Ports** tab, right-click port **8000** → *Port Visibility* → **Public**.
+* Logs: `/tmp/trusttrack-api.log` and `/tmp/trusttrack-web.log`. Restart both servers with `bash .devcontainer/start.sh`.
+* Stop the codespace when you're done (github.com/codespaces → ⋯ → Stop) to save your free hours.
+
 ## Local development
 
 ```bash
