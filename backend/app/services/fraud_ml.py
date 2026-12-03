@@ -126,6 +126,8 @@ def live_features(db: Session, conv: Conversion, click: ClickEvent) -> dict:
 
 
 def score_conversion_probability(db: Session, conv: Conversion, click: ClickEvent) -> float | None:
+    if not conv.user_agent:
+        return None  # server postback without the student's browser details: model features don't apply
     version, bundle = _bundle(db)
     if not bundle:
         return None

@@ -165,16 +165,35 @@ class PixelResult:
     conversion_code: str | None = None
 
 
-def _log_pixel(db: Session, params: dict, request: Request, status: str, detail: str | None = None,
+@dataclass
+class EventContext:
+    """Who/where the conversion signal came from.
+
+    pixel:    the student's own browser called /pixel.gif, so IP and user agent are the student's.
+    postback: Unstop's SERVER called /postback. The request IP/UA are Unstop's server, so they are
+              never used for fraud signals; only the student's IP/UA if Unstop passes them explicitly.
+    """
+    source: str                      # "pixel" | "postback"
+    ip: str | None                   # the student's IP (None if unknown)
+    user_agent: str | None           # the student's browser UA (None if unknown)
+    accept_language: str = ""
+
+    @classmethod
+    def from_browser(cls, request: Request) -> "EventContext":
+        return cls("pixel", client_ip(request), request.headers.get("user-agent", "")[:600],
+                   request.headers.get("accept-language", ""))
+
+
+def _log_pixel(db: Session, params: dict, ctx: EventContext, status: str, detail: str | None = None,
                conversion_id: int | None = None, is_test: bool = False) -> None:
-    ua = request.headers.get("user-agent", "")[:600]
     db.add(PixelEvent(
         click_id=(params.get("click_id") or None) and params["click_id"][:80],
         event_type=(params.get("event") or None) and params["event"][:64],
         event_id=(params.get("event_id") or None) and params["event_id"][:128],
         status=status, detail=detail, conversion_id=conversion_id,
-        page_url=(params.get("url") or "")[:1200] or None, user_agent=ua,
-        ip_hash=ip_hash(client_ip(request)), tracker_version=(params.get("v") or "")[:20] or None, is_test=is_test,
+        page_url=(params.get("url") or "")[:1200] or None, user_agent=ctx.user_agent or None,
+        ip_hash=ip_hash(ctx.ip) if ctx.ip else None, tracker_version=(params.get("v") or "")[:20] or None,
+        is_test=is_test, source=ctx.source,
     ))
     db.commit()
 
@@ -194,18 +213,21 @@ def _candidate_clicks(db: Session, params: dict) -> list[ClickEvent]:
 
 
 def handle_pixel(db: Session, params: dict, request: Request) -> PixelResult:
-    s = get_settings()
-    ip = client_ip(request)
-    if not rate_limiter.allow(f"pixel:{ip}", s.rl_pixel_per_min):
+    ctx = EventContext.from_browser(request)
+    if not rate_limiter.allow(f"pixel:{ctx.ip}", get_settings().rl_pixel_per_min):
         return PixelResult("rate_limited")  # not logged: protects the DB from floods
+    return process_event(db, params, ctx)
 
+
+def process_event(db: Session, params: dict, ctx: EventContext) -> PixelResult:
+    """Shared conversion pipeline for the browser pixel and the server-to-server postback."""
     event_key = (params.get("event") or "").strip()
     event_id = (params.get("event_id") or "").strip()
     click_id = (params.get("click_id") or "").strip()
     is_test = params.get("test") in {"1", "true"}
 
     def done(status, detail=None, conv_id=None, code=None):
-        _log_pixel(db, params, request, status, detail, conv_id, is_test)
+        _log_pixel(db, params, ctx, status, detail, conv_id, is_test)
         return PixelResult(status, detail, code)
 
     if not EVENT_KEY_RE.match(event_key):
@@ -220,7 +242,8 @@ def handle_pixel(db: Session, params: dict, request: Request) -> PixelResult:
     if not EVENT_ID_RE.match(event_id):
         return done("missing_event_id", "Malformed event_id")
     if not click_id and not params.get("cids"):
-        return done("missing_click_id", "No Click ID stored in this browser (organic or expired)")
+        return done("missing_click_id", "No Click ID stored in this browser (organic or expired)" if ctx.source == "pixel"
+                    else "No click_id sent (the visitor did not arrive through a partner link)")
     if click_id and not verify_click_id(click_id):
         return done("invalid_click_id", "Click ID signature check failed")
 
@@ -275,8 +298,9 @@ def handle_pixel(db: Session, params: dict, request: Request) -> PixelResult:
         except (InvalidOperation, ValueError):
             order_value = None
 
-    ua = request.headers.get("user-agent", "")[:600]
-    ua_info = parse_user_agent(ua)
+    ua = ctx.user_agent or None
+    # Unknown UA (server postback without the student's UA) is "no signal", not "bot"
+    ua_info = parse_user_agent(ua) if ua else {"device": None, "browser": None, "os": None, "is_bot": False}
     try:
         # Lock the campaign row so caps are enforced under concurrency
         campaign = db.query(Campaign).filter(Campaign.id == campaign.id).with_for_update().one()
@@ -298,8 +322,9 @@ def handle_pixel(db: Session, params: dict, request: Request) -> PixelResult:
             conversion_code=new_public_code("CONV"), click_event_id=click.id, click_id=click.click_id,
             partner_id=partner.id, campaign_id=campaign.id, event_type_id=et.id, event_type=et.key,
             event_id=event_id, status="pending", commission_amount=amount, order_value=order_value,
-            seconds_from_click=int((t - click.created_at).total_seconds()), ip_hash=ip_hash(ip), user_agent=ua,
-            fingerprint=fingerprint(ua, request.headers.get("accept-language", "")),
+            seconds_from_click=int((t - click.created_at).total_seconds()),
+            ip_hash=ip_hash(ctx.ip) if ctx.ip else None, user_agent=ua,
+            fingerprint=fingerprint(ua, ctx.accept_language) if ua else None,
         )
         db.add(conv)
         db.flush()

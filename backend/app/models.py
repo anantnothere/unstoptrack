@@ -314,6 +314,7 @@ class PixelEvent(Base):
     tracker_version: Mapped[str | None] = mapped_column(String(20))
     is_test: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True)
+    source: Mapped[str] = mapped_column(String(16), default="pixel", server_default="pixel", index=True)  # pixel | postback
 
 
 class Conversion(Base):
@@ -579,3 +580,20 @@ class EmailToken(Base):
     expires_at: Mapped[datetime] = mapped_column(TS)
     used_at: Mapped[datetime | None] = mapped_column(TS)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class PostbackKey(Base):
+    """Secret keys for server-to-server postbacks. Only a SHA-256 hash is stored; the key itself
+    is shown once at creation."""
+
+    __tablename__ = "postback_keys"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    key_prefix: Mapped[str] = mapped_column(String(16))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(TS)
+    use_count: Mapped[int] = mapped_column(Integer, default=0)
+    revoked_at: Mapped[datetime | None] = mapped_column(TS)
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

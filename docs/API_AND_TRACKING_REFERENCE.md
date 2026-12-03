@@ -61,6 +61,16 @@ Always returns `200` and a 1×1 transparent GIF with `Cache-Control: no-store`, 
 
 Same processing as `/pixel.gif`. Returns `{"status", "detail", "conversion": bool}` with `Access-Control-Allow-Origin: *`. The tracker uses it in debug mode, and so does the installation tester. It never returns partner or campaign data.
 
+### `POST|GET /postback` — server-to-server conversion postback
+
+Called by Unstop's **backend** after a confirmed action. Auth: `X-TrustTrack-Key: ttpk_...` (or `Authorization: Bearer`,
+or `?key=` for GET). Fields: `click_id`, `event`, `dedupe_key` (caller's record ID), optional `value`, `user_ip`, `user_agent`, `test`.
+The event ID is `EVT_<event>_<dedupe_key>` — identical to what `trusttrack.js` builds — so pixel + postback for the same action count once.
+Same pipeline and outcomes as `/pixel.gif`, returned as JSON with HTTP 200; 400 malformed, 401 bad key, 429 rate limited.
+Fraud signals use only the student's `user_ip`/`user_agent` when supplied, never the calling server's.
+Keys are managed in Admin › Tracking & Pixels (`GET/POST /api/admin/postback-keys`, `POST /api/admin/postback-keys/{id}/revoke`, Main Admin only); only a SHA-256 hash is stored.
+Full integration guide: `docs/UNSTOP_SERVER_POSTBACK_GUIDE.md`.
+
 ### `GET /v1/trusttrack.js` · `GET /trusttrack.js`
 
 The tracker script. `/v1/` has a 1-hour cache, `/trusttrack.js` a 5-minute cache. Responses include an `ETag` (SHA-256 prefix) and an `X-TrustTrack-Version` header.

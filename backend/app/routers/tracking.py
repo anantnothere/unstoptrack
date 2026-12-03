@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..services.tracking import handle_pixel, handle_redirect
+from ..security import client_ip, rate_limiter
+from ..services import postback as pb
+from ..services.tracking import EventContext, handle_pixel, handle_redirect, process_event
 
 router = APIRouter(tags=["tracking"])
 
@@ -82,6 +84,60 @@ def pixel_json(request: Request, db: Session = Depends(get_db)):
     res = handle_pixel(db, params, request)
     return JSONResponse({"status": res.status, "detail": res.detail, "conversion": res.conversion_code is not None},
                         headers={**NO_STORE, "Access-Control-Allow-Origin": "*"})
+
+
+POSTBACK_FIELDS = ("click_id", "event", "dedupe_key", "value", "user_ip", "user_agent", "test")
+
+
+@router.api_route("/postback", methods=["GET", "POST"])
+async def postback(request: Request, db: Session = Depends(get_db)):
+    """Server-to-server conversion postback (called by Unstop's backend, not a browser).
+
+    Auth: header `X-TrustTrack-Key: ttpk_...` (or `Authorization: Bearer ttpk_...`, or `key=` for GET).
+    Fields (JSON body, form body or query string): click_id, event, dedupe_key, optional value,
+    user_ip, user_agent, test.
+    Every processed request returns HTTP 200 with {"status", ...}; only auth/format problems use 4xx,
+    so callers should retry only on network errors or 5xx.
+    """
+    params: dict = dict(request.query_params)
+    if request.method == "POST":
+        ctype = request.headers.get("content-type", "")
+        try:
+            if "application/json" in ctype:
+                body = await request.json()
+                if not isinstance(body, dict):
+                    return JSONResponse({"status": "bad_request", "detail": "JSON body must be an object"}, status_code=400)
+                params.update(body)
+            else:
+                params.update(dict(await request.form()))
+        except Exception:
+            return JSONResponse({"status": "bad_request", "detail": "Could not parse request body"}, status_code=400)
+    params = {k: ("" if v is None else str(v)) for k, v in params.items() if k in POSTBACK_FIELDS or k == "key"}
+
+    auth = request.headers.get("authorization", "")
+    raw_key = (request.headers.get("x-trusttrack-key") or (auth[7:].strip() if auth.lower().startswith("bearer ") else None)
+               or params.pop("key", None))
+    params.pop("key", None)
+    key = pb.authenticate(db, raw_key)
+    if not key:
+        return JSONResponse({"status": "unauthorized", "detail": "Missing, invalid or revoked postback key"}, status_code=401)
+    if not rate_limiter.allow(f"postback:{key.id}", 6000):
+        return JSONResponse({"status": "rate_limited", "detail": "Too many requests"}, status_code=429)
+
+    event = params.get("event", "").strip()
+    dedupe = params.get("dedupe_key", "").strip()
+    is_test = params.get("test") in {"1", "true", "True"}
+    if not is_test and not dedupe:
+        return JSONResponse({"status": "missing_dedupe_key",
+                             "detail": "dedupe_key (your own record ID for this action) is required"}, status_code=400)
+    fields = {"event": event, "click_id": params.get("click_id", "").strip(), "value": params.get("value", ""),
+              "test": "1" if is_test else "", "event_id": pb.event_id_for(event, dedupe) if dedupe else ""}
+    ctx = EventContext("postback", pb.clean_ip(params.get("user_ip")), (params.get("user_agent") or "")[:600] or None)
+    pb.mark_used(db, key)
+    db.commit()
+    res = process_event(db, fields, ctx)
+    return JSONResponse({"status": res.status, "detail": res.detail, "conversion": res.conversion_code,
+                         "event_id": fields["event_id"] or None})
 
 
 def _script_response(max_age: int) -> Response:

@@ -1,14 +1,16 @@
 "use client";
 import { useState } from "react";
-import { ExternalLink, Radar } from "lucide-react";
-import { qs, useApi } from "@/lib/api";
+import { ExternalLink, KeyRound, Radar } from "lucide-react";
+import { api, qs, useApi } from "@/lib/api";
+import { Dialog } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
 import { fmtDate, fmtNum, timeAgo, titleCase } from "@/lib/utils";
 import { PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { CodeBlock, CopyButton, Spinner } from "@/components/ui/misc";
-import { Select } from "@/components/ui/form";
+import { Field, Input, Select } from "@/components/ui/form";
 import { EmptyRow, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Kpi, KpiGrid } from "@/components/kpi";
 
@@ -78,15 +80,75 @@ export default function TrackingPage() {
         ))}
       </div>
 
+      <PostbackSection endpoint={data.postback_endpoint} stats={data.by_source?.postback} />
+
       <Card className="mt-6"><CardHeader title="Pixel request log" description="Every request received by the pixel endpoint, accepted or not."
         action={<Select className="h-8 w-52 text-[13px]" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status"><option value="">All outcomes</option>
           {["accepted", "duplicate_event", "duplicate_conversion", "missing_click_id", "invalid_click_id", "expired", "invalid_event_type", "not_configured", "missing_event_id", "cap_reached", "ineligible_click", "test_received"].map((s) => <option key={s} value={s}>{s}</option>)}</Select>} />
         <Table><THead><tr><TH>Received</TH><TH>Event</TH><TH>Outcome</TH><TH>Click ID</TH><TH>Event ID</TH><TH>Detail</TH></tr></THead><tbody>
-          {log.data?.items.map((p: any) => <TR key={p.id}><TD className="whitespace-nowrap text-ink-muted">{fmtDate(p.received_at, true)}</TD><TD className="font-mono text-[12px]">{p.event_type || "—"}</TD>
+          {log.data?.items.map((p: any) => <TR key={p.id}><TD className="whitespace-nowrap text-ink-muted">{fmtDate(p.received_at, true)}</TD><TD className="font-mono text-[12px]">{p.event_type || "—"} {p.source === "postback" && <Badge tone="teal">server</Badge>}</TD>
             <TD><StatusBadge status={p.status === "accepted" ? "accepted" : p.status === "test_received" ? "test_received" : p.status.startsWith("duplicate") ? "pending" : "failed"} label={titleCase(p.status)} /></TD>
             <TD className="max-w-[180px] truncate font-mono text-[11px]">{p.click_id || "—"}</TD><TD className="max-w-[180px] truncate font-mono text-[11px]">{p.event_id || "—"}</TD><TD className="text-[12px] text-ink-muted">{p.detail || ""}</TD></TR>)}
           {log.data && !log.data.items.length && <EmptyRow cols={6} />}
         </tbody></Table></Card>
+    </>
+  );
+}
+
+
+function PostbackSection({ endpoint, stats }: { endpoint: string; stats?: any }) {
+  const keys = useApi<any>("/api/admin/postback-keys");
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("Unstop backend");
+  const [created, setCreated] = useState<string | null>(null);
+  const toast = useToast();
+  async function create() {
+    try { const r = await api<any>("/api/admin/postback-keys", { json: { name } }); setCreated(r.key); keys.mutate(); }
+    catch (e: any) { toast("error", e.message); }
+  }
+  async function revoke(id: number) {
+    if (!window.confirm("Revoke this key? Any server still using it will immediately get 401 errors.")) return;
+    await api(`/api/admin/postback-keys/${id}/revoke`, { method: "POST" }); toast("success", "Key revoked"); keys.mutate();
+  }
+  const example = `curl -X POST ${endpoint} \\
+  -H "X-TrustTrack-Key: <YOUR_KEY>" \\
+  -H "Content-Type: application/json" \\
+  -d '{"click_id": "<tt_click_id saved at landing>",
+       "event": "competition_registration_completed",
+       "dedupe_key": "<Unstop registration ID>",
+       "user_ip": "<student IP, optional>",
+       "user_agent": "<student browser user-agent, optional>"}'`;
+  return (
+    <>
+      <h2 className="mb-2.5 mt-6 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">3. Server-to-server postback (backend pixel)</h2>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card><CardHeader title="How Unstop's server reports a conversion" description="Alternative or backup to the browser pixel. Same attribution, de-duplication and fraud rules." />
+          <CardBody className="space-y-3 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2"><span className="text-ink-muted">Endpoint</span><code className="rounded bg-canvas px-2 py-1">{endpoint}</code><CopyButton value={endpoint} /></div>
+            <CodeBlock code={example} label="Example" />
+            <p className="text-[12px] text-ink-muted">If the same registration arrives through both the browser pixel and the postback (same <code>dedupe_key</code>), it is counted once.
+              Responses are always HTTP 200 with a <code>status</code> except bad/missing key (401) or malformed request (400).</p>
+            {stats && <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+              {[["Received", stats.total], ["Accepted", stats.accepted], ["Failed", stats.failed]].map(([l, v]) => (
+                <div key={l as string} className="rounded-md bg-canvas py-1.5"><div className="text-[14px] font-semibold tabular">{fmtNum(v as number)}</div><div className="text-ink-faint">{l}</div></div>))}
+            </div>}
+            <p className="text-[11px] text-ink-faint">Last postback: {timeAgo(stats?.last)}</p>
+          </CardBody></Card>
+        <Card><CardHeader title="Postback keys" description="Secret keys for Unstop's server. Shown once at creation; only a hash is stored."
+          action={<Button size="sm" onClick={() => { setCreated(null); setName("Unstop backend"); setOpen(true); }}><KeyRound />Create key</Button>} />
+          <Table><THead><tr><TH>Name</TH><TH>Key</TH><TH className="text-right">Uses</TH><TH>Last used</TH><TH>Status</TH><TH /></tr></THead><tbody>
+            {keys.data?.items.map((k: any) => <TR key={k.id}><TD>{k.name}</TD><TD className="font-mono text-[11px]">{k.key_prefix}…</TD><TD className="text-right tabular">{fmtNum(k.use_count)}</TD>
+              <TD className="text-ink-muted">{timeAgo(k.last_used_at)}</TD><TD><StatusBadge status={k.active ? "active" : "rejected"} label={k.active ? "Active" : "Revoked"} /></TD>
+              <TD className="text-right">{k.active && <Button size="sm" variant="ghost" onClick={() => revoke(k.id)}>Revoke</Button>}</TD></TR>)}
+            {keys.data && !keys.data.items.length && <EmptyRow cols={6}>No keys yet. Create one and give it to Unstop's developer.</EmptyRow>}
+          </tbody></Table></Card>
+      </div>
+      <Dialog open={open} onOpenChange={setOpen} title={created ? "Copy this key now" : "Create postback key"}
+        description={created ? "It will never be shown again. Send it to Unstop's developer through a private channel (not a group chat or email thread)." : "Give it a name you'll recognise, e.g. the system that will use it."}
+        footer={created ? <Button onClick={() => setOpen(false)}>I've copied it</Button> : <Button onClick={create} disabled={name.trim().length < 2}>Create</Button>}>
+        {created ? <div className="space-y-3"><code className="block break-all rounded-lg bg-canvas p-3 font-mono text-[12px]">{created}</code><CopyButton value={created} label="Copy key" variant="primary" /></div>
+          : <Field label="Key name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>}
+      </Dialog>
     </>
   );
 }

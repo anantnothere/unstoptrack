@@ -31,6 +31,7 @@ from ..models import (
     Payout,
     PayoutBatch,
     PixelEvent,
+    PostbackKey,
     TrackerVersion,
     User,
 )
@@ -86,6 +87,12 @@ def tracking_overview(_: User = Depends(require_admin), db: Session = Depends(ge
         "global_snippet": global_snippet(), "noscript_note": noscript_note(), "events": events,
         "totals": {**dict(totals), "last": dt(totals["last"])},
         "test_page": f"{s.public_api_url}/demo/pixel-test" if s.enable_demo else None,
+        "postback_endpoint": f"{s.public_tracker_url}/postback",
+        "by_source": {r["source"]: dict(r) | {"last": dt(r["last"])} for r in db.execute(text("""
+            SELECT source, count(*) total, count(*) FILTER (WHERE status='accepted') accepted,
+                   count(*) FILTER (WHERE status NOT IN ('accepted','duplicate_event','duplicate_conversion','test_received')) failed,
+                   max(received_at) last
+            FROM pixel_events WHERE NOT is_synthetic GROUP BY source""")).mappings().all()},
         "demo_enabled": s.enable_demo,
     }
 
@@ -103,9 +110,50 @@ def pixel_events(status: str | None = None, event_type: str | None = None, click
     total = q.count()
     rows = q.order_by(PixelEvent.id.desc()).offset((page - 1) * 100).limit(100).all()
     return {"total": total, "items": [{"id": p.id, "received_at": dt(p.received_at), "click_id": p.click_id,
+                                       "source": p.source,
                                        "event_type": p.event_type, "event_id": p.event_id, "status": p.status,
                                        "detail": p.detail, "is_test": p.is_test, "page_url": p.page_url,
                                        "tracker_version": p.tracker_version} for p in rows]}
+
+
+# ---------------------------------------------------------------- postback keys
+def _key_out(k: PostbackKey) -> dict:
+    return {"id": k.id, "name": k.name, "key_prefix": k.key_prefix, "created_at": dt(k.created_at),
+            "last_used_at": dt(k.last_used_at), "use_count": k.use_count, "revoked_at": dt(k.revoked_at),
+            "active": k.revoked_at is None}
+
+
+@router.get("/postback-keys")
+def list_postback_keys(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return {"items": [_key_out(k) for k in db.query(PostbackKey).order_by(PostbackKey.id.desc()).all()]}
+
+
+class PostbackKeyIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+@router.post("/postback-keys", status_code=201)
+def create_postback_key(body: PostbackKeyIn, request: Request, admin: User = Depends(require_admin),
+                        db: Session = Depends(get_db)):
+    from ..services import postback as pb
+    raw, prefix, h = pb.new_key()
+    k = PostbackKey(name=body.name.strip(), key_prefix=prefix, key_hash=h, created_by=admin.id)
+    db.add(k)
+    db.flush()
+    audit(db, admin, "postback_key.created", "postback_key", k.id, {"name": k.name, "prefix": prefix}, request)
+    db.commit()
+    # The full key is returned ONCE. Only its hash is stored.
+    return {**_key_out(k), "key": raw}
+
+
+@router.post("/postback-keys/{kid}/revoke")
+def revoke_postback_key(kid: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    k = db.get(PostbackKey, kid) or _404()
+    if k.revoked_at is None:
+        k.revoked_at, k.revoked_by = now(), admin.id
+        audit(db, admin, "postback_key.revoked", "postback_key", k.id, {"name": k.name, "prefix": k.key_prefix}, request)
+        db.commit()
+    return _key_out(k)
 
 
 # ---------------------------------------------------------------- clicks

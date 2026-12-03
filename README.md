@@ -20,9 +20,9 @@ trusttrack/
 │   │   ├── services/            tracking (attribution engine), commission, access, analytics,
 │   │   │                        fraud_rules, fraud_analysis, fraud_ml, synthetic, snippets
 │   │   └── demo_site/           synthetic Unstop sandbox pages (ENABLE_DEMO only)
-│   ├── alembic/                 migrations 0001–0003
+│   ├── alembic/                 migrations 0001–0004
 │   ├── scripts/                 bootstrap, seed_demo, run_fraud_analysis, train_model
-│   ├── tests/                   pytest suite (35 tests, real PostgreSQL)
+│   ├── tests/                   pytest suite (42 tests, real PostgreSQL)
 │   ├── Dockerfile · requirements.txt · .env.example
 ├── frontend/
 │   ├── src/app/                 /login /register /forgot-password /reset-password /accept-invite
@@ -58,6 +58,7 @@ trusttrack/
 | Fraud: 10+ real-time rules, batch analysis (peer statistics, Isolation Forest, agency, campaign, probing), cases with evidence, notes, actions and audit | ✅ |
 | ML: synthetic generator (100k), feature engineering, XGBoost + Isolation Forest, metrics, model registry in Postgres, per-feature explanations | ✅ (synthetic-only, advisory) |
 | Tracking & Pixels admin: snippets, versions, verification only from received events, request log, tester | ✅ |
+| Server-to-server postback (`/postback`): secret keys (hash-stored, revocable), same attribution/dedup/fraud pipeline, de-duplicated against the pixel ([guide](docs/UNSTOP_SERVER_POSTBACK_GUIDE.md)) | ✅ |
 | Reports: CSV and XLSX for conversions, clicks, partners and payouts (formula-injection safe) | ✅ |
 | Partner Management: searchable/filterable/sortable directory, CSV export, full profile (sections A–G), audited edit with confirmation, email-change verification, manual phone verification, internal notes, assign/remove/restrict campaigns | ✅ |
 | Account lifecycle: approve, reject, suspend, reactivate, soft remove (with impact preview + typed confirmation), restore; campaign eligibility re-checked, revoked access never silently regained | ✅ |
@@ -138,7 +139,7 @@ All seeded activity is **synthetic** (`is_synthetic = true`). Dashboards can fil
 ./scripts/run_tests.sh
 ```
 
-* **Backend:** `cd backend && pytest` (35 tests against `trusttrack_test`, including all 15 partner-management acceptance tests). Covers the 30-step mandatory flow, expired campaigns and windows, suspended partners, invalid codes, missing or forged Click IDs, missing event IDs, invalid events, duplicates, QR redirects, open-redirect blocking, first-click model, caps, percentage and tiered commission, CSRF, role and IDOR checks, agency member scope, payouts, clawbacks, fraud rules, single-signal cap, model training and scoring.
+* **Backend:** `cd backend && pytest` (42 tests against `trusttrack_test`, including all 15 partner-management acceptance tests). Covers the 30-step mandatory flow, expired campaigns and windows, suspended partners, invalid codes, missing or forged Click IDs, missing event IDs, invalid events, duplicates, QR redirects, open-redirect blocking, first-click model, caps, percentage and tiered commission, CSRF, role and IDOR checks, agency member scope, payouts, clawbacks, fraud rules, single-signal cap, model training and scoring.
 * **Browser:** `cd frontend && npx playwright test` (needs the API with the demo seed and the frontend running). The acceptance test drives the UI and the real tracker end to end. The tracker tests cover queueing, capture, consent, expiry, bot UAs, click history and offline retry. Set `PW_CHROMIUM_PATH` if Playwright's bundled browser isn't installed.
 
 ## End-to-end demo (manual)
