@@ -293,3 +293,24 @@ def test_partners_see_only_successful_referrals_and_completed_payouts(admin):
     admin.put("/api/admin/settings", json={"partner_show_pending": True})
     assert pc.get("/api/portal/conversions").json()["total"] == 3
     assert pc.get("/api/portal/overview").json()["kpis"]["pending_conversions"] == 1
+
+
+def test_main_admin_sets_mini_admin_password_directly(admin):
+    weak = admin.post("/api/admin/team", json={"name": "Weak", "email": "weakpw@test.dev", "password": "short",
+                                               "permissions": ["partners.view_directory"]})
+    assert weak.status_code == 422
+    r = admin.post("/api/admin/team", json={"name": "Direct", "email": "directpw@test.dev", "password": "Direct12345",
+                                            "permissions": ["partners.view_directory"], "scope_all": True})
+    assert r.status_code == 201, r.text
+    assert r.json()["status"] == "active" and "dev_invite_link" not in r.json()
+    mini = login("directpw@test.dev", "Direct12345")
+    assert mini.get("/api/admin/partners").status_code == 200
+    assert mini.post(f"/api/admin/team/{r.json()['id']}/password", json={"password": "Hacker12345"}).status_code == 403
+    # main admin changes the password: old session ends, new password works
+    assert admin.post(f"/api/admin/team/{r.json()['id']}/password", json={"password": "Changed12345"}).status_code == 200
+    assert mini.get("/api/admin/partners").status_code == 401
+    assert new_client().post("/api/auth/login", json={"email": "directpw@test.dev", "password": "Direct12345"}).status_code == 401
+    login("directpw@test.dev", "Changed12345")
+    # the secret never reaches the audit log
+    with SessionLocal() as db:
+        assert not db.execute(text("SELECT count(*) FROM admin_audit_logs WHERE details::text LIKE '%Direct12345%'")).scalar()

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3, Briefcase, Eye, Building2, ClipboardCheck, Coins, FileBarChart, Gauge, Link2, LogOut, Megaphone, Menu,
-  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, Users, Wallet, X,
+  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, UserCog, Users, Wallet, X,
 } from "lucide-react";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Overview", icon: Gauge },
   { href: "/admin/campaigns", label: "Campaign Management", icon: Megaphone },
   { href: "/admin/partners", label: "Partner Management", icon: Users },
+  { href: "/admin/mini-admins", label: "Mini admins", icon: UserCog },
   { href: "/admin/agencies", label: "Agencies", icon: Building2 },
   { href: "/admin/applications", label: "Applications", icon: ClipboardCheck },
   { href: "/admin/tracking", label: "Tracking & Pixels", icon: Radar },

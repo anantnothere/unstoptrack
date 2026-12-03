@@ -13,12 +13,12 @@ import { EmptyRow, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState<"system" | "team" | "impersonation" | "events" | "users" | "audit">("system");
+  const [tab, setTab] = useState<"system" | "impersonation" | "events" | "users" | "audit">("system");
   return (
     <>
       <PageHeader title="Settings" description="Fraud thresholds, tracking behaviour, event types, users and the audit trail." />
-      <Tabs value={tab} onChange={setTab} className="mb-5" items={[{ value: "system", label: "System & fraud" }, { value: "team", label: "Admin team" }, { value: "impersonation", label: "Impersonation log" }, { value: "events", label: "Event types" }, { value: "users", label: "Users" }, { value: "audit", label: "Audit log" }]} />
-      {tab === "system" && <System />}{tab === "team" && <Team />}{tab === "impersonation" && <ImpLog />}{tab === "events" && <Events />}{tab === "users" && <Users />}{tab === "audit" && <Audit />}
+      <Tabs value={tab} onChange={setTab} className="mb-5" items={[{ value: "system", label: "System & fraud" }, { value: "impersonation", label: "Impersonation log" }, { value: "events", label: "Event types" }, { value: "users", label: "Users" }, { value: "audit", label: "Audit log" }]} />
+      {tab === "system" && <System />}{tab === "impersonation" && <ImpLog />}{tab === "events" && <Events />}{tab === "users" && <Users />}{tab === "audit" && <Audit />}
     </>
   );
 }
@@ -123,54 +123,6 @@ function Audit() {
   </>);
 }
 
-
-function Team() {
-  const { data, mutate } = useApi<any>("/api/admin/team");
-  const [edit, setEdit] = useState<any>(null);
-  const [invite, setInvite] = useState<string | null>(null);
-  const toast = useToast();
-  if (!data) return null;
-  const catalog: Record<string, string> = data.catalog;
-  async function save() {
-    try {
-      const body = { permissions: edit.permissions, scope_all: edit.scope_all, campaign_scope: edit.campaign_scope };
-      if (edit.id) await api(`/api/admin/team/${edit.id}`, { method: "PUT", json: body });
-      else { const r = await api<any>("/api/admin/team", { json: { ...body, name: edit.name, email: edit.email } }); if (r.dev_invite_link) setInvite(r.dev_invite_link); }
-      toast("success", "Admin saved"); setEdit(null); mutate();
-    } catch (e: any) { toast("error", e.message); }
-  }
-  async function status(id: number, action: string) {
-    try { await api(`/api/admin/team/${id}/status`, { json: { action } }); toast("success", action === "suspend" ? "Access revoked – existing sessions stop immediately" : "Reactivated"); mutate(); }
-    catch (e: any) { toast("error", e.message); }
-  }
-  const toggle = (k: string) => setEdit({ ...edit, permissions: edit.permissions.includes(k) ? edit.permissions.filter((x: string) => x !== k) : [...edit.permissions, k] });
-  return (<>
-    <div className="mb-3 flex items-center gap-3"><Button onClick={() => setEdit({ name: "", email: "", permissions: ["partners.view_directory", "partners.view_profile"], scope_all: false, campaign_scope: [] })}>Add Mini Admin</Button>
-      <p className="text-[12px] text-ink-muted">Mini Admins only access Partner Management, only with the permissions and campaign scope you grant. Every other admin area stays Main-Admin only.</p></div>
-    {invite && <div className="mb-3 rounded-lg border border-brand/40 bg-brand-soft p-3 text-[12px]">Development mode – share this invitation link: <code className="break-all">{invite}</code></div>}
-    <Card><Table><THead><tr><TH>Admin</TH><TH>Role</TH><TH>Status</TH><TH>Scope</TH><TH>Permissions</TH><TH /></tr></THead><tbody>
-      {data.items.map((u: any) => <TR key={u.id}><TD>{u.name}<div className="text-[11px] text-ink-faint">{u.public_id} · {u.email}</div></TD>
-        <TD><Badge tone={u.role === "super_admin" ? "brand" : "navy"}>{u.role === "super_admin" ? "Main Admin" : "Mini Admin"}</Badge></TD><TD><StatusBadge status={u.status} /></TD>
-        <TD className="text-[12px]">{u.scope_all ? "All partners" : (u.campaign_scope || []).map((c: number) => data.campaigns.find((x: any) => x.id === c)?.name).join(", ") || "None"}</TD>
-        <TD className="max-w-md text-[11px] text-ink-muted">{u.role === "super_admin" ? "Everything" : u.permissions.map((k: string) => catalog[k]).join(" · ") || "None"}</TD>
-        <TD className="text-right">{u.role === "mini_admin" && <div className="flex justify-end gap-1"><Button size="sm" variant="outline" onClick={() => setEdit({ ...u })}>Permissions</Button>
-          {u.status === "suspended" ? <Button size="sm" variant="ghost" onClick={() => status(u.id, "reactivate")}>Reactivate</Button> : <Button size="sm" variant="ghost" onClick={() => status(u.id, "suspend")}>Revoke access</Button>}</div>}</TD></TR>)}
-    </tbody></Table></Card>
-    <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)} wide title={edit?.id ? `Permissions – ${edit.name}` : "Add Mini Admin"}
-      description="Each permission is independent: viewing never implies editing or impersonation." footer={<Button onClick={save}>Save</Button>}>
-      {edit && <div className="space-y-4">
-        {!edit.id && <div className="grid grid-cols-2 gap-3"><Field label="Name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-          <Field label="Email"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Field></div>}
-        <div className="grid gap-x-6 gap-y-2 md:grid-cols-2">{Object.entries(catalog).map(([k, label]) => <Checkbox key={k} label={label} checked={edit.permissions.includes(k)} onChange={() => toggle(k)} />)}</div>
-        <div className="rounded-lg border border-line p-3"><p className="mb-2 text-xs font-semibold">Partner scope</p>
-          <Checkbox label="All partners (unrestricted scope)" checked={edit.scope_all} onChange={(e) => setEdit({ ...edit, scope_all: e.target.checked })} />
-          {!edit.scope_all && <div className="mt-2 grid gap-2 md:grid-cols-2">{data.campaigns.map((c: any) => <Checkbox key={c.id} label={`Partners in “${c.name}”`} checked={edit.campaign_scope.includes(c.id)}
-            onChange={(e) => setEdit({ ...edit, campaign_scope: e.target.checked ? [...edit.campaign_scope, c.id] : edit.campaign_scope.filter((x: number) => x !== c.id) })} />)}</div>}
-        </div>
-      </div>}
-    </Dialog>
-  </>);
-}
 
 function ImpLog() {
   const { data } = useApi<any>("/api/admin/impersonation-sessions", { live: true });
