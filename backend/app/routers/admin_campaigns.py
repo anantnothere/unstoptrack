@@ -103,6 +103,9 @@ def _apply_rules(db: Session, c: Campaign, rules: list[RuleIn]):
 
 
 def _validate(body: CampaignIn):
+    body.destination_url = body.destination_url.strip()  # pasted URLs often carry stray spaces
+    if body.banner_url:
+        body.banner_url = body.banner_url.strip()
     if err := validate_destination(body.destination_url):
         raise HTTPException(422, err)
     if body.start_at and body.end_at and body.end_at <= body.start_at:

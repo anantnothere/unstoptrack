@@ -170,3 +170,8 @@ def test_clicks_never_earn(admin):
         visit(links["link"]["url"], f"203.0.113.{60 + i}")
     k = c.get("/api/portal/overview").json()["kpis"]
     assert k["total_clicks"] == 5 and k["total_earnings"] == 0
+
+
+def test_destination_url_whitespace_is_trimmed(admin):
+    c = make_campaign(admin, destination_url="  http://testserver/demo/event  ")
+    assert c["destination_url"] == "http://testserver/demo/event"
