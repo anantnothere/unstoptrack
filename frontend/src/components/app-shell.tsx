@@ -165,7 +165,7 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
     <MeContext.Provider value={me}>
       {me.impersonation && <ImpersonationBanner me={me} />}
       <div className="flex min-h-screen">
-        <div className={cn("sticky hidden lg:block", me.impersonation ? "top-[42px] h-[calc(100vh-42px)]" : "top-0 h-screen")}>{sidebar}</div>
+        <div className={cn("sticky hidden lg:block print:!hidden", me.impersonation ? "top-[42px] h-[calc(100vh-42px)]" : "top-0 h-screen")}>{sidebar}</div>
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
@@ -173,7 +173,7 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur lg:hidden">
+          <header className="sticky top-0 z-30 flex h-12 print:hidden items-center gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur lg:hidden">
             <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded p-1 text-navy"><Menu className="size-5" /></button>
             <Logo />
           </header>

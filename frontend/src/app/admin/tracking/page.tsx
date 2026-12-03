@@ -13,19 +13,24 @@ import { CodeBlock, CopyButton, Spinner } from "@/components/ui/misc";
 import { Field, Input, Select } from "@/components/ui/form";
 import { EmptyRow, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Kpi, KpiGrid } from "@/components/kpi";
+import { Tabs } from "@/components/ui/tabs";
+import { TrackingGuide } from "@/views/admin/tracking-guide";
 
 const FLOW = ["Partner link", "Redirect + Click ID", "Unstop page", "trusttrack.js stores ID", "Success → track()", "pixel.gif", "Attribution", "Dashboards + fraud"];
 
 export default function TrackingPage() {
   const { data } = useApi<any>("/api/admin/tracking", { live: true });
   const [status, setStatus] = useState("");
+  const [tab, setTab] = useState<"guide" | "status">("guide");
   const log = useApi<any>(`/api/admin/tracking/pixel-events${qs({ status })}`, { live: true });
   if (!data) return <Spinner />;
   const t = data.totals;
   return (
     <>
-      <PageHeader title="Tracking & Pixels" description="One global tracker, one pixel receiver, five configurable conversion events."
-        actions={data.test_page && <Button asChild variant="outline"><a href={data.test_page} target="_blank" rel="noreferrer"><ExternalLink />Open pixel tester</a></Button>} />
+      <PageHeader title="Tracking & Pixels" description="How to connect Unstop, step by step, and live status of every signal TrustTrack receives."
+        actions={data.test_page && <Button asChild variant="outline" className="print:hidden"><a href={data.test_page} target="_blank" rel="noreferrer"><ExternalLink />Open pixel tester</a></Button>} />
+      <Tabs className="mb-6 print:hidden" value={tab} onChange={setTab} items={[{ value: "guide", label: "Setup guide" }, { value: "status", label: "Status & logs" }]} />
+      {tab === "guide" ? <TrackingGuide data={data} /> : <>
       <Card className="mb-5 overflow-x-auto"><CardBody className="flex min-w-[760px] items-center gap-0 py-4">
         {FLOW.map((s, i) => (
           <div key={s} className="flex flex-1 items-center">
@@ -91,6 +96,7 @@ export default function TrackingPage() {
             <TD className="max-w-[180px] truncate font-mono text-[11px]">{p.click_id || "—"}</TD><TD className="max-w-[180px] truncate font-mono text-[11px]">{p.event_id || "—"}</TD><TD className="text-[12px] text-ink-muted">{p.detail || ""}</TD></TR>)}
           {log.data && !log.data.items.length && <EmptyRow cols={6} />}
         </tbody></Table></Card>
+      </>}
     </>
   );
 }
