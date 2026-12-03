@@ -22,7 +22,7 @@ export default function MyCampaigns() {
   const pendingApps = (apps.data?.items || []).filter((a: any) => ["applied", "under_review"].includes(a.status));
   return (
     <>
-      <PageHeader title="My Campaigns" description={me.role === "agency_member" ? "Campaigns your agency has assigned to you." : "Campaigns you are approved, invited or assigned to."} />
+      <PageHeader title="My campaigns" description={me.role === "agency_member" ? "Campaigns your agency has assigned to you." : "Campaigns you are approved, invited or assigned to."} />
       {pendingApps.length > 0 && <div className="mb-4 rounded-lg border border-brand/40 bg-brand-soft px-4 py-2.5 text-[13px]">{pendingApps.length} application(s) awaiting review: {pendingApps.map((a: any) => a.campaign.name).join(", ")}</div>}
       <div className="space-y-3">
         {data?.items.map((c: any) => {

@@ -12,7 +12,7 @@ export default function QrCodes() {
   const qrs = (data?.items || []).filter((l: any) => l.channel === "qr");
   return (
     <>
-      <PageHeader title="QR Codes" description="Print or share these for offline promotion. Scans go through TrustTrack and are attributed to you, tracked separately from link clicks." />
+      <PageHeader title="QR codes" description="Print these on posters or show them at events. Every scan is credited to you." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {qrs.map((l: any) => (
           <Card key={l.id} className="p-5 text-center">

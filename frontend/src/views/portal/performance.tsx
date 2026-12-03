@@ -26,9 +26,12 @@ function Inner() {
     <>
       <PageHeader title="Performance" description="Clicks on your links and the referrals Unstop has confirmed."
         actions={<Select className="w-56" value={campaign} onChange={(e) => { setCampaign(e.target.value); setPage(1); }} aria-label="Campaign"><option value="">All campaigns</option>{mine.data?.items.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>} />
-      <KpiGrid cols={5}>
-        <Kpi label="Clicks" value={fmtNum(k.total_clicks)} hint={`${fmtNum(k.unique_clicks)} unique`} /><Kpi label="Successful" value={fmtNum(k.total_conversions)} />
-        <Kpi label="Conversion rate" value={fmtPct(k.conversion_rate)} />{k.show_pending ? <Kpi label="Awaiting confirmation" value={fmtNum(k.pending_conversions)} /> : <Kpi label="Successful referrals" value={fmtNum(k.successful_conversions)} />}<Kpi label="Earned" value={fmtINR(k.total_earnings)} accent="brand" />
+      <KpiGrid cols={k.show_pending ? 5 : 4}>
+        <Kpi label="Link clicks" value={fmtNum(k.total_clicks)} hint={`${fmtNum(k.unique_clicks)} different people`} />
+        <Kpi label="Successful referrals" value={fmtNum(k.show_pending ? (k.approved_conversions || 0) + (k.paid_conversions || 0) : k.total_conversions)} hint="confirmed by Unstop" />
+        {k.show_pending && <Kpi label="Awaiting confirmation" value={fmtNum(k.pending_conversions)} />}
+        <Kpi label="Conversion rate" value={fmtPct(k.conversion_rate)} hint="successful ÷ clicks" />
+        <Kpi label="Earned" value={fmtINR(k.total_earnings)} accent="success" />
       </KpiGrid>
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2"><CardHeader title="Daily trend (60 days)" /><CardBody><TrafficChart data={data?.timeseries || []} /></CardBody></Card>

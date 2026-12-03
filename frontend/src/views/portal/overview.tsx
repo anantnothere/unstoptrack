@@ -128,7 +128,7 @@ function ShareCard({ items, loading, base }: { items?: any[]; loading: boolean; 
   const c: any = campaigns[Math.min(sel, Math.max(0, campaigns.length - 1))];
 
   return (
-    <section aria-label="Share your link" className="relative overflow-hidden rounded-[20px] bg-navy p-6 text-white md:p-7">
+    <section aria-label="Share your link" className="relative overflow-hidden rounded-[20px] bg-navy p-5 text-white md:p-7">
       {/* the Unstop circle, borrowed from the logo */}
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-[320px] rounded-full bg-white/[0.07]" />
       <div className="relative">

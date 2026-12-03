@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3, Briefcase, Eye, Building2, ClipboardCheck, Coins, FileBarChart, Gauge, Link2, LogOut, Megaphone, Menu,
-  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, UserCog, Users, Wallet, X,
+  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, UserCog, Users, Wallet, X, Home, Share2, ChevronDown,
 } from "lucide-react";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -132,6 +132,14 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
   }
 
   const initials = me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  if (area === "partner") {
+    return (
+      <MeContext.Provider value={me}>
+        {me.impersonation && <ImpersonationBanner me={me} />}
+        <PartnerChrome me={me} initials={initials} logout={logout} sticky={!me.impersonation}>{children}</PartnerChrome>
+      </MeContext.Provider>
+    );
+  }
   const sidebar = (
     <aside className="flex h-full w-[240px] flex-col border-r border-line bg-surface">
       <div className="flex items-center justify-between px-5 pb-5 pt-6">
@@ -185,5 +193,103 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
         </div>
       </div>
     </MeContext.Provider>
+  );
+}
+
+
+/* ------------------------------------------------------------------ partner layout
+   Five destinations instead of nine links. Top bar on desktop, bottom tab bar on phones;
+   related pages sit together as sub-tabs inside a section. */
+type Section = { label: string; href: string; icon: React.ComponentType<{ className?: string }>; tabs?: [string, string][] };
+const PARTNER_SECTIONS: Section[] = [
+  { label: "Home", href: "/partner", icon: Home },
+  { label: "Campaigns", href: "/partner/campaigns", icon: Briefcase, tabs: [["/partner/campaigns", "My campaigns"], ["/partner/marketplace", "Find campaigns"]] },
+  { label: "Share", href: "/partner/links", icon: Share2, tabs: [["/partner/links", "Links"], ["/partner/qr", "QR codes"]] },
+  { label: "Earnings", href: "/partner/earnings", icon: Wallet, tabs: [["/partner/earnings", "Summary"], ["/partner/performance", "Performance"], ["/partner/payouts", "Payouts"]] },
+  { label: "Profile", href: "/partner/profile", icon: UserIcon },
+];
+const under = (path: string, href: string) => path === href || path.startsWith(href + "/");
+function sectionFor(path: string) {
+  return PARTNER_SECTIONS.find((s) => s.href !== "/partner" && (under(path, s.href) || s.tabs?.some(([h]) => under(path, h))))
+    || PARTNER_SECTIONS[0];
+}
+
+function PartnerChrome({ me, initials, logout, sticky, children }: { me: Me; initials: string; logout: () => void; sticky: boolean; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const current = sectionFor(pathname);
+  const [menu, setMenu] = React.useState(false);
+  React.useEffect(() => setMenu(false), [pathname]);
+  const tabs = current.tabs;
+  return (
+    <div className="min-h-screen bg-canvas">
+      <header className={cn("z-30 border-b border-line bg-surface/95 backdrop-blur print:hidden", sticky && "sticky top-0")}>
+        <div className="mx-auto flex h-16 max-w-[1080px] items-center gap-8 px-4 md:px-8">
+          <Link href="/partner" aria-label="Home"><Logo compact /></Link>
+          <nav aria-label="Main" className="hidden h-full flex-1 items-stretch gap-1 md:flex">
+            {PARTNER_SECTIONS.filter((s) => s.label !== "Profile").map((s) => {
+              const active = s === current;
+              return (
+                <Link key={s.href} href={s.href} aria-current={active ? "page" : undefined}
+                  className={cn("relative flex items-center px-3 text-[14px] transition-colors", active ? "font-semibold text-ink" : "text-ink-muted hover:text-ink")}>
+                  {s.label}
+                  {active && <span aria-hidden className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-brand" />}
+                </Link>
+              );
+            })}
+          </nav>
+          <div className="relative ml-auto">
+            <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-haspopup="menu"
+              className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-canvas">
+              <span className="grid size-8 place-items-center rounded-full bg-navy text-[12px] font-semibold text-white">{initials}</span>
+              <span className="hidden text-[13px] font-medium md:inline">{me.name.split(" ")[0]}</span>
+              <ChevronDown className="hidden size-4 text-ink-faint md:block" />
+            </button>
+            {menu && (<>
+              <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
+              <div role="menu" className="absolute right-0 top-12 z-50 w-60 overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-pop)]">
+                <div className="border-b border-line px-4 py-3">
+                  <div className="truncate text-[14px] font-semibold">{me.name}</div>
+                  <div className="truncate text-[12px] text-ink-faint">{me.email}</div>
+                  <div className="mt-0.5 text-[12px] text-ink-faint">Partner ID {me.public_id}</div>
+                </div>
+                <Link role="menuitem" href="/partner/profile" className="flex items-center gap-2.5 px-4 py-2.5 text-[14px] hover:bg-canvas"><UserIcon className="size-4 text-ink-faint" />Profile & payout details</Link>
+                <button role="menuitem" onClick={logout} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-[14px] hover:bg-canvas"><LogOut className="size-4 text-ink-faint" />Sign out</button>
+              </div>
+            </>)}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1080px] px-4 pb-28 pt-7 md:px-8 md:pb-16 md:pt-10">
+        {tabs && (
+          <div role="tablist" aria-label={current.label} className="mb-7 inline-flex max-w-full overflow-x-auto rounded-full bg-line/60 p-1 print:hidden">
+            {tabs.map(([href, label]) => {
+              const active = under(pathname, href);
+              return (
+                <Link key={href} href={href} role="tab" aria-selected={active}
+                  className={cn("whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] transition-colors",
+                    active ? "bg-surface font-semibold text-ink shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-ink-muted hover:text-ink")}>{label}</Link>
+              );
+            })}
+          </div>
+        )}
+        {children}
+      </main>
+
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden print:hidden">
+        <div className="grid grid-cols-5">
+          {PARTNER_SECTIONS.map((s) => {
+            const active = s === current; const Icon = s.icon;
+            return (
+              <Link key={s.href} href={s.href} aria-current={active ? "page" : undefined}
+                className={cn("flex flex-col items-center gap-1 py-2.5 text-[11px]", active ? "font-semibold text-navy" : "text-ink-faint")}>
+                <span className={cn("grid h-7 w-12 place-items-center rounded-full transition-colors", active && "bg-brand-soft")}><Icon className="size-[19px]" /></span>
+                {s.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 }

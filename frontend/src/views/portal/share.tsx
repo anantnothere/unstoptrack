@@ -35,6 +35,7 @@ export function ShareButtons({ url, campaign, qrLinkId, tone = "light", size = "
     ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
     : "border-line bg-surface text-ink hover:bg-canvas";
   const h = size === "sm" ? "h-8 px-2.5 text-[12px]" : "h-10 px-3.5 text-[13px]";
+  const icon = size === "sm" ? "h-8 w-8 justify-center text-[12px]" : "h-10 w-10 justify-center text-[13px] sm:w-auto sm:px-3.5";
   async function copy() {
     try { await navigator.clipboard.writeText(url); } catch {
       const t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
@@ -42,20 +43,20 @@ export function ShareButtons({ url, campaign, qrLinkId, tone = "light", size = "
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   }
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
       <button type="button" onClick={copy} aria-live="polite"
         className={cn("inline-flex items-center gap-1.5 rounded-full bg-brand font-semibold text-ink transition-colors hover:bg-brand-hover", h)}>
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Copied" : "Copy link"}
       </button>
       {targets.map(({ label, Icon, href }) => (
         <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={`Share on ${label}`}
-          className={cn("inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors", ghost, h)}>
+          className={cn("inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors", ghost, icon)}>
           <Icon className="size-4" /><span className={size === "sm" ? "sr-only" : "hidden sm:inline"}>{label}</span>
         </a>
       ))}
       {qrLinkId && (
         <button type="button" onClick={() => setQr(true)} aria-label="Show QR code"
-          className={cn("inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors", ghost, h)}>
+          className={cn("inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors", ghost, icon)}>
           <QrCode className="size-4" /><span className={size === "sm" ? "sr-only" : "hidden sm:inline"}>QR code</span>
         </button>
       )}

@@ -1,31 +1,42 @@
 "use client";
-import { Link2, Share2 } from "lucide-react";
+import { Link2, MousePointerClick, QrCode } from "lucide-react";
 import { useApi } from "@/lib/api";
-import { fmtDate, fmtNum } from "@/lib/utils";
+import { fmtNum } from "@/lib/utils";
 import { PageHeader } from "@/components/page";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Badge, StatusBadge } from "@/components/ui/badge";
-import { CopyButton, EmptyState } from "@/components/ui/misc";
-import { EmptyRow, Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/misc";
 import { ShareButtons } from "./share";
 
 export default function Links() {
   const { data } = useApi<any>("/api/portal/links", { live: true });
+  const items: any[] = data?.items || [];
   return (
     <>
-      <PageHeader title="Referral Links" description="Each link is yours alone. QR links are counted separately, so you can see whether posters or chats work better." />
-      <Card>
-        <Table><THead><tr><TH>Campaign</TH><TH>Channel</TH><TH>Your URL</TH><TH className="text-right">Clicks</TH><TH>Status</TH><TH>Created</TH><TH /></tr></THead><tbody>
-          {data?.items.map((l: any) => (
-            <TR key={l.id}><TD className="font-medium">{l.campaign_name}</TD><TD><Badge tone={l.channel === "qr" ? "teal" : "navy"}>{l.channel === "qr" ? "QR" : "Link"}</Badge></TD>
-              <TD><code className="text-[12px]">{l.url}</code></TD><TD className="text-right tabular">{fmtNum(l.clicks)}</TD>
-              <TD><StatusBadge status={l.can_promote ? "active" : "paused"} label={l.can_promote ? "Live" : "Inactive"} /></TD><TD className="text-ink-muted">{fmtDate(l.created_at)}</TD>
-              <TD><div className="flex justify-end"><ShareButtons url={l.url} campaign={l.campaign_name} size="sm" /></div></TD></TR>
+      <PageHeader title="Your links" description="Each link is yours alone. Anyone who joins through it is credited to you." />
+      {data && !items.length ? (
+        <Card><EmptyState icon={<Link2 />} title="No links yet">Join a campaign and your link appears here, ready to share.</EmptyState></Card>
+      ) : (
+        <Card className="divide-y divide-line/70">
+          {items.map((l) => (
+            <div key={l.id} className="flex flex-col gap-3 px-5 py-4 md:flex-row md:items-center md:gap-6">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-[15px] font-semibold">{l.campaign_name}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-canvas px-2 py-0.5 text-[11px] text-ink-muted">
+                    {l.channel === "qr" ? <><QrCode className="size-3" />For QR code</> : <><Link2 className="size-3" />For sharing</>}
+                  </span>
+                  {!l.can_promote && <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] text-warning">Paused</span>}
+                </div>
+                <div className="mt-1 truncate text-[13px] text-ink-muted">{l.url}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5 text-[13px] text-ink-muted md:w-28 md:justify-end">
+                <MousePointerClick className="size-4 text-ink-faint" /><b className="font-semibold text-ink tabular">{fmtNum(l.clicks)}</b> clicks
+              </div>
+              <div className="shrink-0"><ShareButtons url={l.url} campaign={l.campaign_name} size="sm" /></div>
+            </div>
           ))}
-          {data && !data.items.length && <EmptyRow cols={7}><EmptyState icon={<Link2 />} title="No links yet">Generate links from My Campaigns once you are approved.</EmptyState></EmptyRow>}
-        </tbody></Table>
-      </Card>
+        </Card>
+      )}
     </>
   );
 }
