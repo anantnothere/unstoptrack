@@ -15,7 +15,8 @@ from ..config import get_settings
 from ..db import get_db
 from ..security import client_ip, rate_limiter
 from ..services import postback as pb
-from ..services.tracking import EventContext, handle_pixel, handle_redirect, process_event, resolve_trackier_goal
+from ..services import trackier
+from ..services.tracking import EventContext, handle_pixel, handle_redirect, process_event
 
 router = APIRouter(tags=["tracking"])
 
@@ -182,12 +183,22 @@ async def trackier_acquisition(request: Request, db: Session = Depends(get_db)):
         return err
 
     goal = (params.get("goal_value") or params.get("goal_id") or "").strip()
-    event = resolve_trackier_goal(db, goal)
+    event = trackier.resolve_goal(db, goal)
     click_id = params.get("click_id", "").strip()
     is_test = params.get("test") in TRUE
-    # txn_id is the natural dedupe key; without one, a click can convert once per event anyway
-    dedupe = params.get("txn_id", "").strip() or (f"{click_id}-{event}" if click_id else "")
+    # txn_id is the natural dedupe key; without one, a click can convert once per goal anyway
+    dedupe = params.get("txn_id", "").strip() or (f"{click_id}-{event or goal}" if click_id else "")
     value = (params.get("sale_amount") or params.get("revenue") or "").strip()
+
+    if goal and not is_test and event not in trackier.active_events(db):
+        # Not mapped yet: keep it, so it counts as soon as the goal is mapped in Admin › Tracking & Pixels.
+        pb.mark_used(db, key)
+        db.commit()
+        if trackier.hold(db, goal=goal, click_id=click_id, dedupe=dedupe, value=value,
+                         user_ip=params.get("user_ip"), user_agent=params.get("user_agent")):
+            return JSONResponse({"success": True, "status": "pending_goal_mapping", "conversion": None, "event": None,
+                                 "message": f"goal_value '{goal}' is not mapped yet; held and counted once it is mapped"})
+
     res, event_id = _record(db, key, event=event, dedupe=dedupe, click_id=click_id, value=value, is_test=is_test,
                             user_ip=params.get("user_ip"), user_agent=params.get("user_agent"))
     detail = res.detail

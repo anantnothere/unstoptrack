@@ -22,10 +22,11 @@ from ..models import (
     FraudCase,
     Partner,
     PixelEvent,
+    UnmappedPostback,
     User,
 )
 from ..serializers import dt, partner_admin_out
-from ..services import analytics
+from ..services import analytics, trackier
 from ..services.common import all_settings, audit, get_setting, now, set_setting
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -242,6 +243,7 @@ class SettingsIn(BaseModel):
     consent_required: bool | None = None
     trackier_goal_map: dict[str, str] | None = None
     trackier_default_event: str | None = Field(None, max_length=64)
+    click_id_param: str | None = Field(None, pattern=r"^[A-Za-z0-9_\-]{0,40}$")
 
 
 @router.get("/settings")
@@ -261,6 +263,8 @@ def put_settings(body: SettingsIn, request: Request, admin: User = Depends(requi
         if not 0 < m < h < c <= 100:
             raise HTTPException(422, "Thresholds must satisfy 0 < medium < high < critical <= 100")
         data["fraud_thresholds"] = {"medium": m, "high": h, "critical": c}
+    if data.get("click_id_param") == "tt_click_id":
+        data["click_id_param"] = ""
     if "trackier_goal_map" in data or "trackier_default_event" in data:
         known = {k for (k,) in db.query(ConversionEventType.key).all()}
         gm = {str(g).strip(): str(e).strip() for g, e in (data.get("trackier_goal_map") or {}).items() if str(g).strip()}
@@ -276,7 +280,16 @@ def put_settings(body: SettingsIn, request: Request, admin: User = Depends(requi
         set_setting(db, k, v)
     audit(db, admin, "settings.update", "settings", None, data, request)
     db.commit()
-    return all_settings(db)
+    out = all_settings(db)
+    if "trackier_goal_map" in data or "trackier_default_event" in data:
+        out["replayed"] = trackier.replay(db)
+    return out
+
+
+@router.get("/trackier/unmapped")
+def trackier_unmapped(_: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Goal values received from Unstop that are not mapped yet (their postbacks are held)."""
+    return {"items": trackier.summary(db)}
 
 
 @router.post("/settings/purge")
@@ -289,6 +302,7 @@ def purge_old_data(request: Request, admin: User = Depends(require_admin), db: S
                  ClickEvent.fingerprint: None, ClickEvent.referrer: None}, synchronize_session=False)
     n2 = db.query(PixelEvent).filter(PixelEvent.received_at < cutoff).update(
         {PixelEvent.user_agent: None, PixelEvent.ip_hash: None}, synchronize_session=False)
+    db.query(UnmappedPostback).filter(UnmappedPostback.received_at < cutoff).delete(synchronize_session=False)
     audit(db, admin, "privacy.purge", "settings", None, {"days": days, "clicks": n1, "pixels": n2}, request)
     db.commit()
     return {"clicks_anonymised": n1, "pixel_events_anonymised": n2, "cutoff": cutoff.isoformat()}

@@ -607,3 +607,19 @@ class PostbackKey(Base):
     use_count: Mapped[int] = mapped_column(Integer, default=0)
     revoked_at: Mapped[datetime | None] = mapped_column(TS)
     revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+
+class UnmappedPostback(Base):
+    """Trackier-format postbacks whose goal_value is not yet matched to a TrustTrack event. Kept so
+    nothing is lost while the admin sets up the mapping; replayed as soon as the goal is mapped."""
+
+    __tablename__ = "unmapped_postbacks"
+    __table_args__ = (UniqueConstraint("goal", "dedupe_key", name="uq_unmapped_goal_dedupe"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(TS, default=utcnow, index=True)
+    goal: Mapped[str] = mapped_column(String(100), index=True)
+    click_id: Mapped[str] = mapped_column(String(80))
+    dedupe_key: Mapped[str] = mapped_column(String(128))
+    value: Mapped[str | None] = mapped_column(String(40))
+    user_ip: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(600))

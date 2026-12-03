@@ -75,31 +75,21 @@ def validate_destination(url: str) -> str | None:
 CLICK_MACRO = re.compile(r"\{click_id\}|%7Bclick_id%7D", re.IGNORECASE)
 
 
-def with_click_id(url: str, click_id: str | None) -> str:
+def with_click_id(url: str, click_id: str | None, extra_param: str | None = None) -> str:
     """Appends tt_click_id, and fills a Trackier-style {click_id} macro if the destination has one
     (e.g. https://unstop.com/c/x?click_id={click_id}) so an existing click-ID reader keeps working."""
     if not click_id:
         return CLICK_MACRO.sub("", url)
     url = CLICK_MACRO.sub(click_id, url)
     p = urlparse(url)
-    q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k != "tt_click_id"]
-    q.append(("tt_click_id", click_id))
+    names = {"tt_click_id"} | ({extra_param} if extra_param else set())
+    q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k not in names or v == click_id]
+    have = {k for k, _ in q}
+    if extra_param and extra_param not in have:  # e.g. click_id=..., read by Unstop's existing Trackier code
+        q.append((extra_param, click_id))
+    if "tt_click_id" not in have:
+        q.append(("tt_click_id", click_id))
     return urlunparse(p._replace(query=urlencode(q)))
-
-
-def resolve_trackier_goal(db: Session, goal: str) -> str:
-    """Trackier goal_value -> TrustTrack event key. Mapping first, then the goal itself if it is
-    already an event name, then the default event when no goal is sent."""
-    goal = (goal or "").strip()
-    mapping = get_setting(db, "trackier_goal_map") or {}
-    if goal in mapping:
-        return mapping[goal]
-    low = {k.lower(): v for k, v in mapping.items()}
-    if goal.lower() in low:
-        return low[goal.lower()]
-    if not goal:
-        return get_setting(db, "trackier_default_event") or ""
-    return goal
 
 
 def referral_url(code: str) -> str:
@@ -175,7 +165,8 @@ def handle_redirect(db: Session, code: str, request: Request) -> RedirectResult:
     cid = new_click_id()
     db.add(ClickEvent(click_id=cid, status="valid", is_unique=is_unique, risk_flags=flags or None, **common))
     db.commit()
-    return RedirectResult(with_click_id(campaign.destination_url, cid), "valid", cid)
+    extra = get_setting(db, "click_id_param") or None
+    return RedirectResult(with_click_id(campaign.destination_url, cid, extra), "valid", cid)
 
 
 # ---------------------------------------------------------------- pixel

@@ -29,6 +29,8 @@ DEFAULT_SETTINGS: dict = {
     # Trackier-compatible /acquisition: goal_value -> event key, and the event used when no goal is sent
     "trackier_goal_map": {},
     "trackier_default_event": "",
+    # Extra URL parameter that carries the Click ID on every partner-link redirect (e.g. "click_id"), besides tt_click_id
+    "click_id_param": "",
 }
 
 

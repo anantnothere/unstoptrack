@@ -49,9 +49,9 @@ def test_trackier_format_with_goal_mapping(admin):
     r3 = acq({"click_id": cids[2], "goal_value": "application_submitted", "security_token": key}, method="json").json()
     assert r3["status"] == "accepted"
     assert acq({"click_id": cids[2], "goal_value": "application_submitted", "security_token": key}).json()["status"] == "duplicate_event"
-    # unmapped goal explains what to do
+    # an unmapped goal is held, not lost
     r4 = acq({"click_id": cids[3], "goal_value": "mystery", "txn_id": "M1", "security_token": key}).json()
-    assert not r4["success"] and r4["status"] == "invalid_event_type" and "Trackier goals" in r4["message"]
+    assert r4["success"] and r4["status"] == "pending_goal_mapping"
 
     convs = admin.get("/api/admin/conversions").json()["items"]
     assert len(convs) == 3
@@ -73,3 +73,32 @@ def test_click_id_macro_in_destination(admin):
     assert f"click_id={cid}&" in loc and "{click_id}" not in loc and "%7B" not in loc
     res = acq({"click_id": cid, "goal_value": "signup_completed", "txn_id": "S9", "security_token": key}).json()
     assert res["status"] in {"accepted", "suspicious_hold"} or res["success"], res
+
+
+def test_unmapped_goal_is_held_then_counted_when_mapped(admin):
+    c, link, key = setup(admin)
+    cids = [visit(link, f"203.0.113.{100 + i}") for i in range(2)]
+    r = acq({"click_id": cids[0], "goal_value": "comp_reg", "txn_id": "C-1", "sale_amount": "0", "security_token": key}).json()
+    assert r["success"] and r["status"] == "pending_goal_mapping"
+    # retry is not held twice
+    acq({"click_id": cids[0], "goal_value": "comp_reg", "txn_id": "C-1", "security_token": key})
+    acq({"click_id": cids[1], "goal_value": "comp_reg", "txn_id": "C-2", "security_token": key})
+    assert admin.get("/api/admin/conversions").json()["total"] == 0
+    held = admin.get("/api/admin/trackier/unmapped").json()["items"]
+    assert held == [{"goal": "comp_reg", "count": 2, "last": held[0]["last"]}]
+
+    out = admin.put("/api/admin/settings", json={"trackier_goal_map": {"comp_reg": "event_registration_completed"}}).json()
+    assert out["replayed"] == {"processed": 2, "accepted": 2}
+    assert admin.get("/api/admin/trackier/unmapped").json()["items"] == []
+    assert admin.get("/api/admin/conversions").json()["total"] == 2
+    # the original retry after mapping is a duplicate, not a second conversion
+    assert acq({"click_id": cids[0], "goal_value": "comp_reg", "txn_id": "C-1", "security_token": key}).json()["status"] == "duplicate_event"
+
+
+def test_click_id_param_added_to_every_link(admin):
+    c, link, key = setup(admin)
+    assert admin.put("/api/admin/settings", json={"click_id_param": "bad param!"}).status_code == 422
+    assert admin.put("/api/admin/settings", json={"click_id_param": "click_id"}).status_code == 200
+    loc = new_client().get(link.replace("http://testserver", ""), headers={"x-forwarded-for": "203.0.113.120"}).headers["location"]
+    cid = loc.split("tt_click_id=")[1]
+    assert f"click_id={cid}" in loc.replace("tt_click_id", "")

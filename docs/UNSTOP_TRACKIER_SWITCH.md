@@ -23,7 +23,7 @@ php artisan config:clear
 |---|---|
 | `security_token` | Must be a TrustTrack postback key (`ttpk_…`). Header `X-TrustTrack-Key` also works. |
 | `click_id` | TrustTrack click ID (`CLK_…`) the student arrived with. See step 3. |
-| `goal_value` | Mapped to a TrustTrack event in Admin › Tracking & Pixels › Trackier goals. A TrustTrack event name such as `competition_registration_completed` works without mapping. |
+| `goal_value` | Mapped to a TrustTrack event in Admin › Tracking & Pixels › Trackier goals. A TrustTrack event name such as `competition_registration_completed` works without mapping. A goal that is not mapped yet is held (`"status": "pending_goal_mapping"`) and counted as soon as the admin maps it, so nothing is lost. |
 | `txn_id` | De-duplication key. The same `txn_id` is counted once, so retries are safe. Strongly recommended. |
 | `sale_amount` / `revenue` | Amount in INR, used for percentage commissions. |
 | `currency`, `campaign_id`, `sub1`–`sub10` | Accepted and ignored. The click already identifies the campaign and partner. |
@@ -37,7 +37,9 @@ TrustTrack partner links send students to the campaign page with `?tt_click_id=C
 TrustTrack tracker script stores it in the `_tt_attr` cookie on `.unstop.com`.
 
 If Unstop's site already captures Trackier's click ID from a URL parameter (for example `click_id`), keep
-that code: in TrustTrack, set the campaign destination URL with the macro, as in Trackier:
+that code. The TrustTrack admin enters that parameter name once (Admin › Tracking & Pixels › "Also put the
+click ID in this link parameter") and every partner link then also carries `?click_id=CLK_...`.
+A single campaign can instead use the macro in its destination URL, as in Trackier:
 
 ```
 https://unstop.com/competitions/some-hackathon?click_id={click_id}

@@ -165,32 +165,57 @@ type Row = { goal: string; event: string };
 
 function TrackierSection({ base, events }: { base: string; events: { key: string; name: string }[] }) {
   const settings = useApi<any>("/api/admin/settings");
+  const unmapped = useApi<{ items: { goal: string; count: number; last: string }[] }>("/api/admin/trackier/unmapped", { live: true });
   const toast = useToast();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
+  const [param, setParam] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!settings.data) return null;
   const saved: Row[] = Object.entries(settings.data.trackier_goal_map || {}).map(([goal, event]) => ({ goal, event: event as string }));
   const list = rows ?? saved;
   const def = fallback ?? (settings.data.trackier_default_event || "");
-  const dirty = rows !== null || fallback !== null;
+  const clickParam = param ?? (settings.data.click_id_param || "");
+  const dirty = rows !== null || fallback !== null || param !== null;
   const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const held = (unmapped.data?.items || []).filter((u) => !list.some((r) => r.goal.trim().toLowerCase() === u.goal.toLowerCase() && r.event));
 
   async function save() {
     setBusy(true);
     try {
       const map = Object.fromEntries(list.filter((r) => r.goal.trim() && r.event).map((r) => [r.goal.trim(), r.event]));
-      await api("/api/admin/settings", { method: "PUT", json: { trackier_goal_map: map, trackier_default_event: def } });
-      setRows(null); setFallback(null); settings.mutate(); toast("success", "Trackier goals saved");
+      const r = await api<any>("/api/admin/settings", { method: "PUT", json: { trackier_goal_map: map, trackier_default_event: def, click_id_param: clickParam.trim() } });
+      setRows(null); setFallback(null); setParam(null); settings.mutate(); unmapped.mutate();
+      const n = r.replayed?.processed || 0;
+      toast("success", n ? `Saved. ${n} held conversion${n === 1 ? "" : "s"} processed, ${r.replayed.accepted} accepted.` : "Saved");
     } catch (e: any) { toast("error", e.message); } finally { setBusy(false); }
   }
 
   const env = `TRACKIER_BASE_URL=${base}\nTRACKIER_SECURITY_TOKEN=<postback key from above>`;
+  const message = `Hi,
+
+TrustTrack is ready to receive your conversions. Your existing TrackierService code works as it is; only two values in the backend .env change:
+
+TRACKIER_BASE_URL=${base}
+TRACKIER_SECURITY_TOKEN=<key I'll send you separately>
+
+Then run: php artisan config:clear
+
+Please also:
+1. Send me the list of goal_value names you send (e.g. registration, signup), so I can match them to our events.
+2. Keep sending txn_id with each conversion (your registration/order ID) so retries are never double counted.
+3. Test first: ${base}/acquisition?security_token=<key>&goal_value=signup_completed&test=1 should return "test_received".
+
+Partner links will open your pages with ${clickParam.trim() ? `?${clickParam.trim()}=<id> (and tt_click_id)` : "?tt_click_id=<id>"} — please make sure that value is what you send as click_id.
+
+Thanks`;
+
   return (
     <>
       <h2 className="mb-2.5 mt-7 text-[16px] font-bold text-ink">4. Switching from Trackier</h2>
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card><CardHeader title="Same code, new address" description="Unstop's backend already sends Trackier postbacks. TrustTrack accepts the same request, so they only change two settings." />
+        <Card><CardHeader title="Same code, new address" description="Unstop's backend already sends Trackier postbacks. TrustTrack accepts the same request, so they only change two settings."
+          action={<CopyButton value={message} label="Copy message for Unstop" />} />
           <CardBody className="space-y-3 text-[13px]">
             <CodeBlock code={env} label="Unstop backend .env" />
             <p className="text-[12px] text-ink-muted">
@@ -198,13 +223,26 @@ function TrackierSection({ base, events }: { base: string; events: { key: string
               <code> sale_amount</code> / <code>revenue</code>. <code>sub1</code>–<code>sub10</code>, <code>currency</code> and <code>campaign_id</code> are accepted and ignored.
               <code> txn_id</code> stops double counting, so retries are safe.
             </p>
-            <p className="text-[12px] text-ink-muted">
-              Their site must still get the TrustTrack click ID. If it reads a <code>click_id</code> URL parameter, set the campaign destination to
-              e.g. <code>https://unstop.com/…?click_id={"{click_id}"}</code> and TrustTrack fills it in, as Trackier did.
-            </p>
+            <Field label="Also put the click ID in this link parameter" hint="Use the name Unstop's site reads Trackier's click ID from, usually click_id. Leave empty if not needed.">
+              <Input className="h-9 font-mono" placeholder="click_id" value={clickParam} onChange={(e) => setParam(e.target.value)} />
+            </Field>
+            <p className="text-[12px] text-ink-muted">Every partner link then opens e.g. <code>unstop.com/…?{clickParam.trim() || "tt_click_id"}=CLK_…</code>. A destination URL can also use <code>{"{click_id}"}</code> anywhere, as in Trackier.</p>
+            <Button onClick={save} loading={busy} disabled={!dirty} variant="outline">Save</Button>
           </CardBody></Card>
         <Card><CardHeader title="Trackier goals" description="Match each goal_value Unstop sends to the TrustTrack event it means." />
           <CardBody className="space-y-3 text-[13px]">
+            {held.length > 0 && (
+              <div className="rounded-xl bg-brand-soft px-4 py-3">
+                <p className="font-semibold">Waiting to be matched</p>
+                <p className="mb-2 text-[12px] text-ink-muted">Unstop sent these goals. Their conversions are kept and counted as soon as you match them and save.</p>
+                {held.map((u) => (
+                  <div key={u.goal} className="flex items-center justify-between gap-2 py-1">
+                    <span><code>{u.goal}</code> <span className="text-ink-muted">· {fmtNum(u.count)} held · {timeAgo(u.last)}</span></span>
+                    <Button size="sm" variant="outline" onClick={() => setRows([...list.filter((r) => r.goal.trim()), { goal: u.goal, event: "" }])}>Match</Button>
+                  </div>
+                ))}
+              </div>
+            )}
             {list.map((r, i) => (
               <div key={i} className="flex items-center gap-2">
                 <Input className="h-9 flex-1" placeholder="goal_value, e.g. registration" aria-label="Trackier goal value" value={r.goal} onChange={(e) => set(i, { goal: e.target.value })} />
