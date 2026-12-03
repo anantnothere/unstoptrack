@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Megaphone } from "lucide-react";
 import { useApi } from "@/lib/api";
@@ -124,8 +124,19 @@ function ShareCard({ items, loading, base }: { items?: any[]; loading: boolean; 
     });
     return Object.values(by).filter((c: any) => c.link);
   }, [items]);
-  const [sel, setSel] = useState(0);
-  const c: any = campaigns[Math.min(sel, Math.max(0, campaigns.length - 1))];
+  // remember the partner's pick (by campaign id) on this device; falls back to the newest campaign
+  const KEY = "tt_featured_campaign";
+  const [selId, setSelId] = useState<number | null>(null);
+  useEffect(() => {
+    try { const v = Number(localStorage.getItem(KEY)); if (v) setSelId(v); } catch { /* storage blocked: use default */ }
+  }, []);
+  const pick = (id: number) => { setSelId(id); try { localStorage.setItem(KEY, String(id)); } catch { /* ignore */ } };
+  const c: any = campaigns.find((x: any) => x.id === selId) || campaigns[0];
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = tabsRef.current, el = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (box && el) box.scrollLeft = Math.max(0, el.offsetLeft - box.offsetLeft - 4);
+  }, [c?.id]);
 
   return (
     <section aria-label="Share your link" className="relative overflow-hidden rounded-[20px] bg-navy p-5 text-white md:p-7">
@@ -139,16 +150,20 @@ function ShareCard({ items, loading, base }: { items?: any[]; loading: boolean; 
             <Button asChild className="mt-5"><Link href={`${base}/marketplace`}>Browse campaigns</Link></Button>
           </div>
         ) : (<>
+          {campaigns.length > 1 && (
+            <div ref={tabsRef} role="tablist" aria-label="Choose a campaign to share" className="-mx-1 mb-5 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              {campaigns.map((x: any) => {
+                const on = x.id === c.id;
+                return (
+                  <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => pick(x.id)}
+                    className={cn("shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors",
+                      on ? "bg-white font-semibold text-navy" : "bg-white/10 text-white/80 hover:bg-white/20 hover:text-white")}>{x.name}</button>
+                );
+              })}
+            </div>
+          )}
           <div className="text-[13px] text-white/70">Share your link for</div>
-          {campaigns.length > 1 ? (
-            <label className="mt-1 block max-w-[34rem]">
-              <span className="sr-only">Campaign to share</span>
-              <select value={sel} onChange={(e) => setSel(Number(e.target.value))}
-                className="w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none md:text-[32px]">
-                {campaigns.map((x: any, i: number) => <option key={x.id} value={i} className="text-ink">{x.name}</option>)}
-              </select>
-            </label>
-          ) : <h2 className="mt-1 max-w-[34rem] text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{c.name}</h2>}
+          <h2 className="mt-1 max-w-[34rem] text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{c.name}</h2>
           <div className="mt-4 max-w-[34rem] truncate rounded-xl bg-white/10 px-4 py-3 text-[15px] font-medium text-white/95">{c.link.url}</div>
           <div className="mt-4"><ShareButtons url={c.link.url} campaign={c.name} qrLinkId={c.qr?.id} tone="dark" /></div>
           <p className="mt-4 text-[13px] text-white/65">{fmtNum(c.clicks)} {c.clicks === 1 ? "person has" : "people have"} opened this link so far.</p>
