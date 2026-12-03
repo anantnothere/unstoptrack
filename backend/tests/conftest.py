@@ -34,6 +34,8 @@ def schema():
 @pytest.fixture(autouse=True)
 def clean_db():
     rate_limiter.reset()
+    from app.services import mfa
+    mfa.reset_memory()
     with SessionLocal() as db:
         tables = ", ".join(t.name for t in reversed(Base.metadata.sorted_tables))
         db.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))

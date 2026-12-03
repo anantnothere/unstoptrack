@@ -74,6 +74,22 @@ def decode_session_token(token: str) -> dict | None:
     return data
 
 
+def create_mfa_token(user_id: int, token_version: int) -> str:
+    """Short-lived proof that the password step passed; exchanged for a session with a valid code."""
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(user_id), "tv": token_version, "typ": "mfa", "iat": int(now.timestamp()),
+               "exp": int((now + timedelta(minutes=5)).timestamp())}
+    return jwt.encode(payload, get_settings().secret_key, algorithm="HS256")
+
+
+def decode_mfa_token(token: str) -> dict | None:
+    try:
+        data = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
+    return data if data.get("typ") == "mfa" else None
+
+
 def create_impersonation_token(session_id: int, admin_id: int, expires_at: datetime) -> str:
     payload = {"sid": session_id, "aid": admin_id, "typ": "impersonation",
                "iat": int(datetime.now(timezone.utc).timestamp()), "exp": int(expires_at.timestamp())}

@@ -137,12 +137,20 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     """Main Admin only (everything outside Partner Management)."""
     if user.role != "super_admin":
         raise HTTPException(403, "Main Admin access required")
+    _require_second_factor(user)
     return user
+
+
+def _require_second_factor(user: User) -> None:
+    from .services import mfa
+    if mfa.required_for(user) and not mfa.is_enabled(user):
+        raise HTTPException(403, "two_factor_setup_required: Set up two-step sign-in to continue.")
 
 
 def require_any_admin(user: User = Depends(get_current_user)) -> User:
     if user.role not in perms.ADMIN_ROLES:
         raise HTTPException(403, "Administrator access required")
+    _require_second_factor(user)
     return user
 
 

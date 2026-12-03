@@ -14,6 +14,7 @@ from ..models import AdminPermission, Campaign, ImpersonationSession, User
 from ..serializers import dt
 from ..services import permissions as perms
 from ..security import hash_password, password_policy_error
+from ..services import mfa
 from ..services.common import audit, now
 from .auth import issue_reset
 
@@ -24,6 +25,7 @@ def _out(db: Session, u: User) -> dict:
     g = db.get(AdminPermission, u.id)
     return {"id": u.id, "public_id": u.public_id, "name": u.name, "email": u.email, "role": u.role, "status": u.status,
             "last_login_at": dt(u.last_login_at), "created_at": dt(u.created_at),
+            "two_factor_enabled": mfa.is_enabled(u), "locked": bool(u.locked_until and u.locked_until > now()),
             "permissions": sorted(perms.permissions_of(db, u)), "scope_all": u.role == "super_admin" or bool(g and g.scope_all),
             "campaign_scope": (g.campaign_scope if g else []) if u.role == "mini_admin" else None}
 
@@ -136,9 +138,24 @@ def set_password(uid: int, body: PasswordIn, request: Request, admin: User = Dep
         raise HTTPException(422, err)
     u.password_hash = hash_password(body.password)
     u.token_version += 1  # signs them out everywhere; they log in again with the new password
+    mfa.clear_failures(u)
     if u.status == "invited":
         u.status = "active"
         u.email_verified_at = u.email_verified_at or now()
     audit(db, admin, "admin_team.password_set", "user", uid, None, request)
+    db.commit()
+    return _out(db, u)
+
+
+@router.post("/{uid}/reset-2fa")
+def reset_two_factor(uid: int, request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """For a mini admin who lost their phone: they set up two-step sign-in again at their next sign-in."""
+    u = db.get(User, uid)
+    if not u or u.role != "mini_admin":
+        raise HTTPException(404, "Mini Admin not found")
+    mfa.reset(u)
+    mfa.clear_failures(u)
+    u.token_version += 1
+    audit(db, admin, "admin_team.2fa_reset", "user", uid, None, request)
     db.commit()
     return _out(db, u)

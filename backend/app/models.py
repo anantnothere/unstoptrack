@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -52,6 +53,15 @@ class User(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
     email_verified_at: Mapped[datetime | None] = mapped_column(TS)
     auth_provider: Mapped[str] = mapped_column(String(20), default="password", server_default="password")
+    # two-step sign-in (TOTP). Secrets are stored encrypted; recovery codes as SHA-256 hashes.
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    totp_pending_enc: Mapped[str | None] = mapped_column(Text)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(TS)
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    recovery_codes: Mapped[list | None] = mapped_column(JSONType)
+    # account lockout after repeated failed sign-ins
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(TS)
 
     partner: Mapped["Partner | None"] = relationship(back_populates="user", uselist=False)
 

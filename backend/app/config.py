@@ -45,6 +45,8 @@ class Settings:
         self.session_hours = int(os.getenv("SESSION_HOURS", "12"))
         self.cookie_secure = _bool("COOKIE_SECURE", self.is_production)
         self.cookie_samesite = os.getenv("COOKIE_SAMESITE", "lax")
+        # Admin accounts must use two-step sign-in (authenticator app). On by default in production.
+        self.require_admin_2fa = _bool("REQUIRE_ADMIN_2FA", self.is_production)
         self.cookie_domain = os.getenv("COOKIE_DOMAIN") or None
 
         # Public URLs (no trailing slash)

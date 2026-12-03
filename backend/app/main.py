@@ -17,7 +17,8 @@ log = logging.getLogger("trusttrack")
 settings = get_settings()
 
 app = FastAPI(title="Unstop TrustTrack API", version="1.0.0",
-              docs_url=None if settings.is_production else "/docs", redoc_url=None)
+              docs_url=None if settings.is_production else "/docs", redoc_url=None,
+              openapi_url=None if settings.is_production else "/openapi.json")
 
 app.add_middleware(
     CORSMiddleware,

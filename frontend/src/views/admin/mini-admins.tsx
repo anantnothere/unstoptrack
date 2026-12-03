@@ -96,6 +96,12 @@ export function MiniAdmins() {
     } catch (e: any) { toast("error", e.message); } finally { setBusy(false); }
   }
 
+  async function reset2fa(u: any) {
+    if (!window.confirm(`Reset two-step sign-in for ${u.name}? Use this if they lost their phone. They'll be signed out and set it up again at their next sign-in.`)) return;
+    try { await api(`/api/admin/team/${u.id}/reset-2fa`, { method: "POST" }); toast("success", `${u.name} will set up two-step sign-in again`); mutate(); }
+    catch (e: any) { toast("error", e.message); }
+  }
+
   async function status(u: any, action: "suspend" | "reactivate") {
     try {
       await api(`/api/admin/team/${u.id}/status`, { json: { action } });
@@ -111,7 +117,7 @@ export function MiniAdmins() {
       actions={<Button onClick={() => setEdit({ name: "", email: "", password: newPassword(), permissions: VIEWER, level: "viewer", scope_all: true, campaign_scope: [] })}><Plus />Add mini admin</Button>} />
 
     <Card>
-      <Table><THead><tr><TH>Name</TH><TH>Access level</TH><TH>Can see</TH><TH>Status</TH><TH>Last sign-in</TH><TH /></tr></THead><tbody>
+      <Table><THead><tr><TH>Name</TH><TH>Access level</TH><TH>Can see</TH><TH>Status</TH><TH>Two-step</TH><TH>Last sign-in</TH><TH /></tr></THead><tbody>
         {minis.map((u: any) => {
           const lv = levels.find((l) => l.key === levelOf(u.permissions, all))!;
           return (
@@ -119,11 +125,13 @@ export function MiniAdmins() {
               <TD><div className="font-medium">{u.name}</div><div className="text-[12px] text-ink-faint">{u.email}</div></TD>
               <TD>{lv.name}<div className="whitespace-nowrap text-[12px] text-ink-faint">{u.permissions.length} of {all.length} permissions</div></TD>
               <TD className="max-w-[240px] text-[13px] text-ink-muted">{u.scope_all ? "All partners" : `Partners in ${(u.campaign_scope || []).map(campaignName).filter(Boolean).join(", ") || "no campaigns"}`}</TD>
-              <TD><StatusBadge status={u.status} label={u.status === "suspended" ? "Access revoked" : undefined} /></TD>
+              <TD><StatusBadge status={u.locked ? "paused" : u.status} label={u.status === "suspended" ? "Access revoked" : u.locked ? "Locked 15 min" : undefined} /></TD>
+              <TD className="whitespace-nowrap text-[13px]">{u.two_factor_enabled ? <span className="text-success">On</span> : <span className="text-ink-faint">Not set up</span>}</TD>
               <TD className="whitespace-nowrap text-[13px] text-ink-muted">{u.last_login_at ? timeAgo(u.last_login_at) : "Never"}</TD>
               <TD className="text-right"><div className="flex justify-end gap-1">
                 <Button size="sm" variant="ghost" onClick={() => setEdit({ ...u })}>Edit access</Button>
                 <Button size="sm" variant="ghost" onClick={() => setPw({ id: u.id, name: u.name, email: u.email, password: newPassword() })}><KeyRound />Password</Button>
+                {u.two_factor_enabled && <Button size="sm" variant="ghost" onClick={() => reset2fa(u)}>Reset two-step</Button>}
                 {u.status === "suspended"
                   ? <Button size="sm" variant="ghost" onClick={() => status(u, "reactivate")}>Restore access</Button>
                   : <Button size="sm" variant="ghost" className="text-danger" onClick={() => status(u, "suspend")}>Revoke access</Button>}
@@ -131,7 +139,7 @@ export function MiniAdmins() {
             </TR>
           );
         })}
-        {!minis.length && <EmptyRow cols={6}>No mini admins yet. Add one to share partner management with your team.</EmptyRow>}
+        {!minis.length && <EmptyRow cols={7}>No mini admins yet. Add one to share partner management with your team.</EmptyRow>}
       </tbody></Table>
     </Card>
     <p className="mt-4 max-w-[70ch] text-[13px] text-ink-muted">
@@ -146,7 +154,7 @@ export function MiniAdmins() {
         {!edit.id && <div className="grid gap-3 md:grid-cols-2">
           <Field label="Name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Full name" /></Field>
           <Field label="Email (they sign in with this)"><Input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} placeholder="name@company.com" /></Field>
-          <Field label="Password" className="md:col-span-2" hint="Share it with them privately. They can change it later with “Forgot password”.">
+          <Field label="Password" className="md:col-span-2" hint="Share it with them privately. You can set a new one any time with the Password button.">
             <PasswordInput value={edit.password} onChange={(v) => setEdit({ ...edit, password: v })} />
           </Field>
         </div>}

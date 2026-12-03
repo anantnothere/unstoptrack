@@ -112,7 +112,8 @@ Expect `{"status":"test_received",...}`.
 
 Then:
 
-1. Sign in at `https://trusttrack.yourdomain.com` with `ADMIN_EMAIL`.
+1. Sign in at `https://trusttrack.yourdomain.com` with `ADMIN_EMAIL`. You are taken to **Security** to set up
+   two-step sign-in (authenticator app). Every admin account must have it in production; save the recovery codes.
 2. Admin › Tracking & Pixels: copy the snippets and send `docs/UNSTOP_TECHNICAL_PIXEL_INTEGRATION_GUIDE.md` to Unstop.
 3. Run a staging attribution test as described in §9 of that guide.
 
@@ -124,6 +125,12 @@ Then:
 * **Fraud:** the hourly cron runs batch analysis. Admins can also run it from Fraud Intelligence. Retrain the advisory model from the Models tab.
 * **Backups:** enable automated backups / PITR on the managed database.
 * **Privacy:** run Admin › Settings › *Run retention purge* periodically, or schedule it.
+* **Two-step sign-in:** required for Main and Mini Admins when `ENVIRONMENT=production`
+  (override with `REQUIRE_ADMIN_2FA=false`, not recommended). The Main Admin resets a Mini Admin's from
+  *Mini admins › Reset two-step*. If the Main Admin loses their phone and recovery codes, open Render › the
+  service › **Shell** and run `python -m scripts.reset_2fa admin@yourdomain.com`.
+* **Lockout:** 5 wrong passwords or codes lock that sign-in for 15 minutes (unknown emails behave the same way,
+  so accounts can't be discovered). A password reset, or the Main Admin setting a new password, lifts it.
 * **Rate limiting:** limits are per instance. For multiple instances or high traffic, add a shared limit at the CDN/WAF for `/r/*` and `/pixel.gif`.
 
 ## 7. Local development

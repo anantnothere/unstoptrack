@@ -17,7 +17,9 @@ from ..models import AdminAuditLog, Agency, AgencyMember, EmailToken, Impersonat
 from ..security import (
     IMP_COOKIE,
     SESSION_COOKIE,
+    create_mfa_token,
     decode_impersonation_token,
+    decode_mfa_token,
     ip_hash,
     client_ip,
     create_session_token,
@@ -28,6 +30,7 @@ from ..security import (
     rate_limiter,
     verify_password,
 )
+from ..services import mfa
 from ..services.common import audit, now
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -77,6 +80,7 @@ def user_out(db: Session, u: User, request: Request | None = None) -> dict:
     out = {"id": u.id, "public_id": u.public_id, "email": u.email, "name": u.name, "role": u.role, "status": u.status}
     if u.role in perms.ADMIN_ROLES:
         out["permissions"] = sorted(perms.permissions_of(db, u))
+        out["two_factor"] = {"enabled": mfa.is_enabled(u), "required": mfa.required_for(u)}
     sess = getattr(request.state, "impersonation", None) if request else None
     if sess:
         adm = request.state.impersonator
@@ -140,15 +144,21 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     _limit(request, "login")
-    u = db.query(User).filter_by(email=body.email.lower()).one_or_none()
+    email = body.email.lower()
+    u = db.query(User).filter_by(email=email).one_or_none()
 
     def record(success: bool, detail: str):
         if u:
             db.add(LoginEvent(user_id=u.id, success=success, detail=detail, ip_hash=ip_hash(client_ip(request)),
                               user_agent=request.headers.get("user-agent", "")[:300]))
-            db.commit()
+        db.commit()
 
+    # Locked sign-ins are refused before the password is checked, and unknown emails lock the same way.
+    if mfa.is_locked(u, email):
+        record(False, "locked")
+        raise HTTPException(429, LOCKED_MSG)
     if not u or not verify_password(body.password, u.password_hash):
+        mfa.record_failure(u, email)
         record(False, "bad_password")
         raise HTTPException(401, "Invalid email or password")
     if u.status == "pending":
@@ -157,10 +167,138 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if u.status != "active":
         record(False, u.status)
         raise HTTPException(403, f"Your account is {u.status}" if u.status != "removed" else "This account has been deactivated")
+    if mfa.is_enabled(u):
+        record(True, "password_ok_awaiting_code")
+        return {"mfa_required": True, "mfa_token": create_mfa_token(u.id, u.token_version)}
+    mfa.clear_failures(u)
     u.last_login_at = now()
     record(True, "ok")
     set_session_cookie(response, u)
     return {"user": user_out(db, u)}
+
+
+LOCKED_MSG = "Too many failed sign-in attempts. Try again in 15 minutes, or reset your password."
+
+
+class MfaLoginIn(BaseModel):
+    mfa_token: str = Field(max_length=1000)
+    code: str = Field(max_length=32)
+
+
+@router.post("/login/mfa")
+def login_mfa(body: MfaLoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Second step: an authenticator code (or a recovery code) turns the password proof into a session."""
+    _limit(request, "login")
+    data = decode_mfa_token(body.mfa_token)
+    u = db.get(User, int(data["sub"])) if data else None
+    if not u or u.token_version != data.get("tv") or u.status != "active" or not mfa.is_enabled(u):
+        raise HTTPException(401, "Your sign-in expired. Enter your email and password again.")
+    if mfa.is_locked(u, u.email):
+        raise HTTPException(429, LOCKED_MSG)
+    how = mfa.verify_second_factor(u, body.code)
+    ev = dict(user_id=u.id, ip_hash=ip_hash(client_ip(request)), user_agent=request.headers.get("user-agent", "")[:300])
+    if not how:
+        mfa.record_failure(u, u.email)
+        db.add(LoginEvent(success=False, detail="bad_code", **ev))
+        db.commit()
+        raise HTTPException(401, "That code didn't work. Check the 6-digit code in your authenticator app.")
+    mfa.clear_failures(u)
+    u.last_login_at = now()
+    db.add(LoginEvent(success=True, detail="ok_recovery_code" if how == "recovery" else "ok_2fa", **ev))
+    if how == "recovery":
+        audit(db, u, "auth.recovery_code_used", "user", u.id, {"left": len(u.recovery_codes or [])}, request)
+    db.commit()
+    set_session_cookie(response, u)
+    return {"user": user_out(db, u), "recovery_codes_left": len(u.recovery_codes or []) if how == "recovery" else None}
+
+
+# ---------------------------------------------------------------- two-step sign-in management
+def _self(request: Request, user: User) -> User:
+    if getattr(request.state, "impersonation", None):
+        raise HTTPException(403, "Not available while viewing another account")
+    return user
+
+
+class CodeIn(BaseModel):
+    code: str = Field(max_length=32)
+
+
+class DisableIn(CodeIn):
+    password: str = Field(max_length=128)
+
+
+def _status(u: User) -> dict:
+    return {"enabled": mfa.is_enabled(u), "required": mfa.required_for(u),
+            "enabled_at": u.totp_enabled_at.isoformat() if u.totp_enabled_at else None,
+            "recovery_codes_left": len(u.recovery_codes or []) if mfa.is_enabled(u) else 0}
+
+
+@router.get("/2fa")
+def two_factor_status(request: Request, user: User = Depends(get_current_user)):
+    return _status(_self(request, user))
+
+
+@router.post("/2fa/setup")
+def two_factor_setup(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    u = _self(request, user)
+    if mfa.is_enabled(u):
+        raise HTTPException(409, "Two-step sign-in is already on")
+    secret = mfa.new_secret()
+    u.totp_pending_enc = mfa.encrypt(secret)
+    db.commit()
+    uri = mfa.provisioning_uri(secret, u.email)
+    return {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), "otpauth_uri": uri, "qr": mfa.qr_svg_data_uri(uri)}
+
+
+@router.post("/2fa/enable")
+def two_factor_enable(body: CodeIn, request: Request, response: Response, user: User = Depends(get_current_user),
+                      db: Session = Depends(get_db)):
+    u = _self(request, user)
+    secret = mfa.decrypt(u.totp_pending_enc)
+    if not secret:
+        raise HTTPException(409, "Start the setup again")
+    step = mfa.match_step(secret, body.code)
+    if step is None:
+        raise HTTPException(422, "That code didn't match. Check your phone's time is set automatically, then try the newest code.")
+    plain, hashed = mfa.new_recovery_codes()
+    u.totp_secret_enc, u.totp_pending_enc = u.totp_pending_enc, None
+    u.totp_enabled_at, u.totp_last_step, u.recovery_codes = now(), step, hashed
+    u.token_version += 1  # every other session must sign in again with a code
+    audit(db, u, "auth.2fa_enabled", "user", u.id, None, request)
+    db.commit()
+    set_session_cookie(response, u)
+    return {**_status(u), "recovery_codes": plain}
+
+
+@router.post("/2fa/recovery-codes")
+def two_factor_new_codes(body: CodeIn, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    u = _self(request, user)
+    if not mfa.is_enabled(u):
+        raise HTTPException(409, "Two-step sign-in is off")
+    secret = mfa.decrypt(u.totp_secret_enc)
+    if not secret or mfa.match_step(secret, body.code) is None:
+        raise HTTPException(422, "That code didn't match")
+    plain, hashed = mfa.new_recovery_codes()
+    u.recovery_codes = hashed
+    audit(db, u, "auth.2fa_recovery_codes_regenerated", "user", u.id, None, request)
+    db.commit()
+    return {**_status(u), "recovery_codes": plain}
+
+
+@router.post("/2fa/disable")
+def two_factor_disable(body: DisableIn, request: Request, response: Response, user: User = Depends(get_current_user),
+                       db: Session = Depends(get_db)):
+    u = _self(request, user)
+    if mfa.required_for(u):
+        raise HTTPException(409, "Two-step sign-in is required for admin accounts")
+    if not verify_password(body.password, u.password_hash) or not mfa.verify_second_factor(u, body.code):
+        raise HTTPException(422, "Password or code is incorrect")
+    mfa.reset(u)
+    u.token_version += 1
+    audit(db, u, "auth.2fa_disabled", "user", u.id, None, request)
+    db.commit()
+    set_session_cookie(response, u)
+    return _status(u)
 
 
 @router.post("/logout")
@@ -249,6 +387,7 @@ def reset(body: ResetIn, request: Request, db: Session = Depends(get_db)):
     u.reset_token_hash = None
     u.reset_expires_at = None
     u.token_version += 1  # sign out other sessions
+    mfa.clear_failures(u)  # a fresh password lifts a lockout (two-step sign-in stays on)
     if u.email_verified_at is None:
         u.email_verified_at = now()  # the link reached this inbox
     if u.status == "invited":  # agency member / mini admin accepting invite

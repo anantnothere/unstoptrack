@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3, Briefcase, Eye, Building2, ClipboardCheck, Coins, FileBarChart, Gauge, Link2, LogOut, Megaphone, Menu,
-  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, UserCog, Users, Wallet, X, Home, Share2, ChevronDown,
+  MousePointerClick, QrCode, Radar, Settings, ShieldAlert, Store, Target, User as UserIcon, UserCog, Users, Wallet, X, Home, Share2, ChevronDown, ShieldCheck,
 } from "lucide-react";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,7 @@ export type Impersonation = {
 
 export type Me = {
   id: number; public_id: string; email: string; name: string; role: "super_admin" | "mini_admin" | "partner" | "agency" | "agency_member"; status: string;
-  permissions?: string[]; impersonation?: Impersonation;
+  permissions?: string[]; impersonation?: Impersonation; two_factor?: { enabled: boolean; required: boolean };
   partner?: { id: number; partner_code: string; kind: string; partner_type: string };
   agency?: { id: number; agency_code: string; name: string; status: string };
 };
@@ -106,18 +106,21 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
   const [open, setOpen] = React.useState(false);
 
   const allowed = me && (
-    (area === "admin" && (me.role === "super_admin" || (me.role === "mini_admin" && pathname.startsWith("/admin/partners")))) ||
+    (area === "admin" && (me.role === "super_admin" || (me.role === "mini_admin" && (pathname.startsWith("/admin/partners") || pathname === "/admin/security")))) ||
     (area === "partner" && me.role === "partner") ||
     (area === "agency" && (me.role === "agency" || me.role === "agency_member"))
   );
 
+  // admins who still have to set up two-step sign-in can only open the Security page
+  const needs2fa = !!(me?.two_factor?.required && !me.two_factor.enabled && !me.impersonation);
   React.useEffect(() => {
     if (error) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else if (me && !allowed) router.replace(homeFor(me.role));
-  }, [error, me, allowed, router, pathname]);
+    else if (needs2fa && pathname !== "/admin/security") router.replace("/admin/security");
+  }, [error, me, allowed, router, pathname, needs2fa]);
   React.useEffect(() => setOpen(false), [pathname]);
 
-  if (isLoading || !me || !allowed) {
+  if (isLoading || !me || !allowed || (needs2fa && pathname !== "/admin/security")) {
     return <div className="grid min-h-screen place-items-center"><Spinner /></div>;
   }
 
@@ -168,6 +171,7 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
           <div className="truncate text-[13px] font-medium text-ink">{me.name}</div>
           <div className="truncate text-[11px] text-ink-faint">{me.public_id}</div>
         </div>
+        {area === "admin" && <Link href="/admin/security" title="Security" aria-label="Security" className={cn("rounded-md p-1.5 hover:bg-canvas hover:text-ink", pathname === "/admin/security" ? "text-navy" : "text-ink-faint")}><ShieldCheck className="size-4" /></Link>}
         <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-ink-faint hover:bg-canvas hover:text-ink"><LogOut className="size-4" /></button>
       </div>
     </aside>

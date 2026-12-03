@@ -39,6 +39,10 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   const ct = res.headers.get("content-type") || "";
   const data = ct.includes("application/json") ? await res.json() : await res.text();
   if (!res.ok) {
+    if (res.status === 403 && typeof window !== "undefined" && String((data as any)?.detail || "").startsWith("two_factor_setup_required")
+        && window.location.pathname !== "/admin/security") {
+      window.location.href = "/admin/security";
+    }
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/")) {
       window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
     }
