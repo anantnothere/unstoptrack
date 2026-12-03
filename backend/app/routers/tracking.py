@@ -15,7 +15,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..security import client_ip, rate_limiter
 from ..services import postback as pb
-from ..services.tracking import EventContext, handle_pixel, handle_redirect, process_event
+from ..services.tracking import EventContext, handle_pixel, handle_redirect, process_event, resolve_trackier_goal
 
 router = APIRouter(tags=["tracking"])
 
@@ -87,18 +87,14 @@ def pixel_json(request: Request, db: Session = Depends(get_db)):
 
 
 POSTBACK_FIELDS = ("click_id", "event", "dedupe_key", "value", "user_ip", "user_agent", "test")
+# Trackier's S2S postback (GET/POST {base}/acquisition) parameters, so Unstop can switch by changing only
+# TRACKIER_BASE_URL and TRACKIER_SECURITY_TOKEN. sub1..sub10 / currency / campaign_id are accepted and ignored.
+TRACKIER_FIELDS = ("click_id", "goal_value", "goal_id", "sale_amount", "revenue", "txn_id", "currency", "campaign_id",
+                   "security_token", "user_ip", "user_agent", "test", *(f"sub{i}" for i in range(1, 11)))
+TRUE = {"1", "true", "True"}
 
 
-@router.api_route("/postback", methods=["GET", "POST"])
-async def postback(request: Request, db: Session = Depends(get_db)):
-    """Server-to-server conversion postback (called by Unstop's backend, not a browser).
-
-    Auth: header `X-TrustTrack-Key: ttpk_...` (or `Authorization: Bearer ttpk_...`, or `key=` for GET).
-    Fields (JSON body, form body or query string): click_id, event, dedupe_key, optional value,
-    user_ip, user_agent, test.
-    Every processed request returns HTTP 200 with {"status", ...}; only auth/format problems use 4xx,
-    so callers should retry only on network errors or 5xx.
-    """
+async def _read_params(request: Request, allowed: tuple) -> dict | JSONResponse:
     params: dict = dict(request.query_params)
     if request.method == "POST":
         ctype = request.headers.get("content-type", "")
@@ -112,32 +108,94 @@ async def postback(request: Request, db: Session = Depends(get_db)):
                 params.update(dict(await request.form()))
         except Exception:
             return JSONResponse({"status": "bad_request", "detail": "Could not parse request body"}, status_code=400)
-    params = {k: ("" if v is None else str(v)) for k, v in params.items() if k in POSTBACK_FIELDS or k == "key"}
+    return {k: ("" if v is None else str(v)) for k, v in params.items() if k in allowed or k == "key"}
 
+
+def _header_key(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
-    raw_key = (request.headers.get("x-trusttrack-key") or (auth[7:].strip() if auth.lower().startswith("bearer ") else None)
-               or params.pop("key", None))
-    params.pop("key", None)
+    return request.headers.get("x-trusttrack-key") or (auth[7:].strip() if auth.lower().startswith("bearer ") else None)
+
+
+def _authorise(db: Session, raw_key: str | None):
     key = pb.authenticate(db, raw_key)
     if not key:
-        return JSONResponse({"status": "unauthorized", "detail": "Missing, invalid or revoked postback key"}, status_code=401)
+        return None, JSONResponse({"status": "unauthorized", "detail": "Missing, invalid or revoked postback key"}, status_code=401)
     if not rate_limiter.allow(f"postback:{key.id}", 6000):
-        return JSONResponse({"status": "rate_limited", "detail": "Too many requests"}, status_code=429)
+        return None, JSONResponse({"status": "rate_limited", "detail": "Too many requests"}, status_code=429)
+    return key, None
+
+
+def _record(db: Session, key, *, event: str, dedupe: str, click_id: str, value: str, is_test: bool,
+            user_ip: str | None, user_agent: str | None):
+    fields = {"event": event, "click_id": click_id, "value": value,
+              "test": "1" if is_test else "", "event_id": pb.event_id_for(event, dedupe) if dedupe else ""}
+    ctx = EventContext("postback", pb.clean_ip(user_ip), (user_agent or "")[:600] or None)
+    pb.mark_used(db, key)
+    db.commit()
+    return process_event(db, fields, ctx), fields["event_id"]
+
+
+@router.api_route("/postback", methods=["GET", "POST"])
+async def postback(request: Request, db: Session = Depends(get_db)):
+    """Server-to-server conversion postback (called by Unstop's backend, not a browser).
+
+    Auth: header `X-TrustTrack-Key: ttpk_...` (or `Authorization: Bearer ttpk_...`, or `key=` for GET).
+    Fields (JSON body, form body or query string): click_id, event, dedupe_key, optional value,
+    user_ip, user_agent, test.
+    Every processed request returns HTTP 200 with {"status", ...}; only auth/format problems use 4xx,
+    so callers should retry only on network errors or 5xx.
+    """
+    params = await _read_params(request, POSTBACK_FIELDS)
+    if isinstance(params, JSONResponse):
+        return params
+    key, err = _authorise(db, _header_key(request) or params.pop("key", None))
+    if err:
+        return err
 
     event = params.get("event", "").strip()
     dedupe = params.get("dedupe_key", "").strip()
-    is_test = params.get("test") in {"1", "true", "True"}
+    is_test = params.get("test") in TRUE
     if not is_test and not dedupe:
         return JSONResponse({"status": "missing_dedupe_key",
                              "detail": "dedupe_key (your own record ID for this action) is required"}, status_code=400)
-    fields = {"event": event, "click_id": params.get("click_id", "").strip(), "value": params.get("value", ""),
-              "test": "1" if is_test else "", "event_id": pb.event_id_for(event, dedupe) if dedupe else ""}
-    ctx = EventContext("postback", pb.clean_ip(params.get("user_ip")), (params.get("user_agent") or "")[:600] or None)
-    pb.mark_used(db, key)
-    db.commit()
-    res = process_event(db, fields, ctx)
+    res, event_id = _record(db, key, event=event, dedupe=dedupe, click_id=params.get("click_id", "").strip(),
+                            value=params.get("value", ""), is_test=is_test,
+                            user_ip=params.get("user_ip"), user_agent=params.get("user_agent"))
     return JSONResponse({"status": res.status, "detail": res.detail, "conversion": res.conversion_code,
-                         "event_id": fields["event_id"] or None})
+                         "event_id": event_id or None})
+
+
+@router.api_route("/acquisition", methods=["GET", "POST"])
+async def trackier_acquisition(request: Request, db: Session = Depends(get_db)):
+    """Trackier-compatible conversion postback.
+
+    A backend already integrated with Trackier (`{TRACKIER_BASE_URL}/acquisition?click_id=..&security_token=..
+    &goal_value=..&txn_id=..&sale_amount=..`) works unchanged once TRACKIER_BASE_URL points here and
+    TRACKIER_SECURITY_TOKEN is a TrustTrack postback key. goal_value is translated to a TrustTrack event
+    through Admin › Tracking › Trackier goals (or may be a TrustTrack event name itself).
+    """
+    params = await _read_params(request, TRACKIER_FIELDS)
+    if isinstance(params, JSONResponse):
+        return params
+    key, err = _authorise(db, params.pop("security_token", None) or _header_key(request) or params.pop("key", None))
+    if err:
+        return err
+
+    goal = (params.get("goal_value") or params.get("goal_id") or "").strip()
+    event = resolve_trackier_goal(db, goal)
+    click_id = params.get("click_id", "").strip()
+    is_test = params.get("test") in TRUE
+    # txn_id is the natural dedupe key; without one, a click can convert once per event anyway
+    dedupe = params.get("txn_id", "").strip() or (f"{click_id}-{event}" if click_id else "")
+    value = (params.get("sale_amount") or params.get("revenue") or "").strip()
+    res, event_id = _record(db, key, event=event, dedupe=dedupe, click_id=click_id, value=value, is_test=is_test,
+                            user_ip=params.get("user_ip"), user_agent=params.get("user_agent"))
+    detail = res.detail
+    if res.status == "invalid_event_type" and goal and event == goal:
+        detail = f"goal_value '{goal}' is not mapped to a TrustTrack event (Admin › Tracking & Pixels › Trackier goals)"
+    ok = res.status in {"accepted", "duplicate_event", "test_received"}
+    return JSONResponse({"success": ok, "status": res.status, "message": detail or res.status,
+                         "conversion": res.conversion_code, "event": event or None, "event_id": event_id or None})
 
 
 def _script_response(max_age: int) -> Response:

@@ -88,6 +88,7 @@ def tracking_overview(_: User = Depends(require_admin), db: Session = Depends(ge
         "totals": {**dict(totals), "last": dt(totals["last"])},
         "test_page": f"{s.public_api_url}/demo/pixel-test" if s.enable_demo else None,
         "postback_endpoint": f"{s.public_tracker_url}/postback",
+        "trackier_base_url": s.public_tracker_url,
         "by_source": {r["source"]: dict(r) | {"last": dt(r["last"])} for r in db.execute(text("""
             SELECT source, count(*) total, count(*) FILTER (WHERE status='accepted') accepted,
                    count(*) FILTER (WHERE status NOT IN ('accepted','duplicate_event','duplicate_conversion','test_received')) failed,

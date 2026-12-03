@@ -17,6 +17,7 @@ from ..models import (
     CampaignApplication,
     CampaignAssignment,
     ClickEvent,
+    ConversionEventType,
     Conversion,
     FraudCase,
     Partner,
@@ -239,6 +240,8 @@ class SettingsIn(BaseModel):
     data_retention_days: int | None = Field(None, ge=7, le=3650)
     dashboard_refresh_seconds: int | None = Field(None, ge=3, le=600)
     consent_required: bool | None = None
+    trackier_goal_map: dict[str, str] | None = None
+    trackier_default_event: str | None = Field(None, max_length=64)
 
 
 @router.get("/settings")
@@ -258,6 +261,17 @@ def put_settings(body: SettingsIn, request: Request, admin: User = Depends(requi
         if not 0 < m < h < c <= 100:
             raise HTTPException(422, "Thresholds must satisfy 0 < medium < high < critical <= 100")
         data["fraud_thresholds"] = {"medium": m, "high": h, "critical": c}
+    if "trackier_goal_map" in data or "trackier_default_event" in data:
+        known = {k for (k,) in db.query(ConversionEventType.key).all()}
+        gm = {str(g).strip(): str(e).strip() for g, e in (data.get("trackier_goal_map") or {}).items() if str(g).strip()}
+        if len(gm) > 100 or any(len(g) > 100 for g in gm):
+            raise HTTPException(422, "Too many or too long Trackier goals")
+        bad = sorted({e for e in gm.values() if e not in known}
+                     | ({data["trackier_default_event"]} - known - {""} if "trackier_default_event" in data else set()))
+        if bad:
+            raise HTTPException(422, f"Unknown event: {', '.join(bad)}")
+        if "trackier_goal_map" in data:
+            data["trackier_goal_map"] = gm
     for k, v in data.items():
         set_setting(db, k, v)
     audit(db, admin, "settings.update", "settings", None, data, request)

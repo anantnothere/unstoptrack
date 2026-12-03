@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ExternalLink, KeyRound, Radar } from "lucide-react";
+import { ExternalLink, KeyRound, Plus, Radar, Trash2 } from "lucide-react";
 import { api, qs, useApi } from "@/lib/api";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -86,6 +86,7 @@ export default function TrackingPage() {
       </div>
 
       <PostbackSection endpoint={data.postback_endpoint} stats={data.by_source?.postback} />
+      <TrackierSection base={data.trackier_base_url} events={data.events.filter((e: any) => e.is_active)} />
 
       <Card className="mt-6"><CardHeader title="Pixel request log" description="Every request received by the pixel endpoint, accepted or not."
         action={<Select className="h-8 w-52 text-[13px]" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status"><option value="">All outcomes</option>
@@ -155,6 +156,76 @@ function PostbackSection({ endpoint, stats }: { endpoint: string; stats?: any })
         {created ? <div className="space-y-3"><code className="block break-all rounded-lg bg-canvas p-3 font-mono text-[12px]">{created}</code><CopyButton value={created} label="Copy key" variant="primary" /></div>
           : <Field label="Key name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>}
       </Dialog>
+    </>
+  );
+}
+
+
+type Row = { goal: string; event: string };
+
+function TrackierSection({ base, events }: { base: string; events: { key: string; name: string }[] }) {
+  const settings = useApi<any>("/api/admin/settings");
+  const toast = useToast();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!settings.data) return null;
+  const saved: Row[] = Object.entries(settings.data.trackier_goal_map || {}).map(([goal, event]) => ({ goal, event: event as string }));
+  const list = rows ?? saved;
+  const def = fallback ?? (settings.data.trackier_default_event || "");
+  const dirty = rows !== null || fallback !== null;
+  const set = (i: number, patch: Partial<Row>) => setRows(list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  async function save() {
+    setBusy(true);
+    try {
+      const map = Object.fromEntries(list.filter((r) => r.goal.trim() && r.event).map((r) => [r.goal.trim(), r.event]));
+      await api("/api/admin/settings", { method: "PUT", json: { trackier_goal_map: map, trackier_default_event: def } });
+      setRows(null); setFallback(null); settings.mutate(); toast("success", "Trackier goals saved");
+    } catch (e: any) { toast("error", e.message); } finally { setBusy(false); }
+  }
+
+  const env = `TRACKIER_BASE_URL=${base}\nTRACKIER_SECURITY_TOKEN=<postback key from above>`;
+  return (
+    <>
+      <h2 className="mb-2.5 mt-7 text-[16px] font-bold text-ink">4. Switching from Trackier</h2>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card><CardHeader title="Same code, new address" description="Unstop's backend already sends Trackier postbacks. TrustTrack accepts the same request, so they only change two settings." />
+          <CardBody className="space-y-3 text-[13px]">
+            <CodeBlock code={env} label="Unstop backend .env" />
+            <p className="text-[12px] text-ink-muted">
+              TrustTrack answers Trackier&apos;s <code>/acquisition</code> call with the same fields: <code>click_id</code>, <code>goal_value</code>, <code>txn_id</code>,
+              <code> sale_amount</code> / <code>revenue</code>. <code>sub1</code>–<code>sub10</code>, <code>currency</code> and <code>campaign_id</code> are accepted and ignored.
+              <code> txn_id</code> stops double counting, so retries are safe.
+            </p>
+            <p className="text-[12px] text-ink-muted">
+              Their site must still get the TrustTrack click ID. If it reads a <code>click_id</code> URL parameter, set the campaign destination to
+              e.g. <code>https://unstop.com/…?click_id={"{click_id}"}</code> and TrustTrack fills it in, as Trackier did.
+            </p>
+          </CardBody></Card>
+        <Card><CardHeader title="Trackier goals" description="Match each goal_value Unstop sends to the TrustTrack event it means." />
+          <CardBody className="space-y-3 text-[13px]">
+            {list.map((r, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Input className="h-9 flex-1" placeholder="goal_value, e.g. registration" aria-label="Trackier goal value" value={r.goal} onChange={(e) => set(i, { goal: e.target.value })} />
+                <Select className="h-9 flex-1" aria-label="TrustTrack event" value={r.event} onChange={(e) => set(i, { event: e.target.value })}>
+                  <option value="">Choose event</option>
+                  {events.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}
+                </Select>
+                <Button size="sm" variant="ghost" aria-label="Remove goal" onClick={() => setRows(list.filter((_, j) => j !== i))}><Trash2 /></Button>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" onClick={() => setRows([...list, { goal: "", event: "" }])}><Plus />Add goal</Button>
+            <Field label="When no goal_value is sent">
+              <Select className="h-9" value={def} onChange={(e) => setFallback(e.target.value)}>
+                <option value="">Reject it</option>
+                {events.map((e) => <option key={e.key} value={e.key}>{e.name}</option>)}
+              </Select>
+            </Field>
+            <p className="text-[12px] text-ink-muted">A goal_value that is already a TrustTrack event name (e.g. <code>signup_completed</code>) works without a row here.</p>
+            <Button onClick={save} loading={busy} disabled={!dirty}>Save goals</Button>
+          </CardBody></Card>
+      </div>
     </>
   );
 }

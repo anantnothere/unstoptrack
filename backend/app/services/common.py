@@ -26,6 +26,9 @@ DEFAULT_SETTINGS: dict = {
     # Partners see only successful (approved/paid) referrals and money, and only completed payouts
     "partner_show_pending": False,
     "impersonation_max_minutes": 30,
+    # Trackier-compatible /acquisition: goal_value -> event key, and the event used when no goal is sent
+    "trackier_goal_map": {},
+    "trackier_default_event": "",
 }
 
 

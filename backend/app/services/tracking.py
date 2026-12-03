@@ -72,13 +72,34 @@ def validate_destination(url: str) -> str | None:
     return None
 
 
+CLICK_MACRO = re.compile(r"\{click_id\}|%7Bclick_id%7D", re.IGNORECASE)
+
+
 def with_click_id(url: str, click_id: str | None) -> str:
+    """Appends tt_click_id, and fills a Trackier-style {click_id} macro if the destination has one
+    (e.g. https://unstop.com/c/x?click_id={click_id}) so an existing click-ID reader keeps working."""
     if not click_id:
-        return url
+        return CLICK_MACRO.sub("", url)
+    url = CLICK_MACRO.sub(click_id, url)
     p = urlparse(url)
     q = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k != "tt_click_id"]
     q.append(("tt_click_id", click_id))
     return urlunparse(p._replace(query=urlencode(q)))
+
+
+def resolve_trackier_goal(db: Session, goal: str) -> str:
+    """Trackier goal_value -> TrustTrack event key. Mapping first, then the goal itself if it is
+    already an event name, then the default event when no goal is sent."""
+    goal = (goal or "").strip()
+    mapping = get_setting(db, "trackier_goal_map") or {}
+    if goal in mapping:
+        return mapping[goal]
+    low = {k.lower(): v for k, v in mapping.items()}
+    if goal.lower() in low:
+        return low[goal.lower()]
+    if not goal:
+        return get_setting(db, "trackier_default_event") or ""
+    return goal
 
 
 def referral_url(code: str) -> str:
