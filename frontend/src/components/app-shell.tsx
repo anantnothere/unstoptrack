@@ -130,33 +130,36 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
     window.location.href = "/login";
   }
 
+  const initials = me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const sidebar = (
-    <aside className="relative flex h-full w-[248px] flex-col overflow-hidden bg-navy text-white">
-      <span aria-hidden className="pointer-events-none absolute -bottom-24 -left-28 size-[300px] rounded-full border-[46px] border-white/[0.06]" />
-      <div className="relative flex items-center justify-between px-5 pb-4 pt-5">
-        <Logo dark />
-        <button className="rounded p-1 text-white/70 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X className="size-4" /></button>
+    <aside className="flex h-full w-[240px] flex-col border-r border-line bg-surface">
+      <div className="flex items-center justify-between px-5 pb-5 pt-6">
+        <Logo compact />
+        <button className="rounded p-1 text-ink-muted lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X className="size-4" /></button>
       </div>
-      <div className="relative mx-5 mb-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-medium text-white/80"><span className="size-1.5 rounded-full bg-brand" />{subtitle}</div>
-      <nav className="relative flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+      <div className="mb-1 px-6 text-[11px] font-medium text-ink-faint">{subtitle}</div>
+      <nav className="flex-1 space-y-px overflow-y-auto px-3 pb-4">
         {nav.map((it) => {
           const active = it.href === `/${area}` ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/");
           const Icon = it.icon;
           return (
-            <Link key={it.href} href={it.href}
-              className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors",
-                active ? "bg-white text-navy font-semibold" : "text-white/78 hover:bg-white/8 hover:text-white")}>
-              <Icon className={cn("size-4", active ? "text-navy" : "text-white/60")} />
+            <Link key={it.href} href={it.href} aria-current={active ? "page" : undefined}
+              className={cn("relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] transition-colors",
+                active ? "bg-navy-soft/70 font-semibold text-navy" : "text-ink-muted hover:bg-canvas hover:text-ink")}>
+              {active && <span aria-hidden className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand" />}
+              <Icon className={cn("size-[17px]", active ? "text-navy" : "text-ink-faint")} />
               <span className="truncate">{it.label}</span>
-              {active && <span className="ml-auto size-1.5 rounded-full bg-brand" />}
             </Link>
           );
         })}
       </nav>
-      <div className="relative border-t border-white/10 bg-navy-deep px-4 py-3">
-        <div className="truncate text-[13px] font-medium">{me.name}</div>
-        <div className="truncate text-[11px] text-white/60">{me.public_id} · {me.email}</div>
-        <button onClick={logout} className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-white/70 hover:text-white"><LogOut className="size-3.5" />Sign out</button>
+      <div className="flex items-center gap-3 border-t border-line px-5 py-4">
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-navy text-[12px] font-semibold text-white">{initials}</span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-medium text-ink">{me.name}</div>
+          <div className="truncate text-[11px] text-ink-faint">{me.public_id}</div>
+        </div>
+        <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-ink-faint hover:bg-canvas hover:text-ink"><LogOut className="size-4" /></button>
       </div>
     </aside>
   );
@@ -177,7 +180,7 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
             <button onClick={() => setOpen(true)} aria-label="Open menu" className="rounded p-1 text-navy"><Menu className="size-5" /></button>
             <Logo />
           </header>
-          <main className="mx-auto w-full max-w-[1320px] px-4 py-6 md:px-7">{children}</main>
+          <main className="mx-auto w-full max-w-[1280px] px-4 py-7 md:px-10 md:py-9">{children}</main>
         </div>
       </div>
     </MeContext.Provider>

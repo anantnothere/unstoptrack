@@ -2,10 +2,10 @@ import { cn } from "@/lib/utils";
 
 export function PageHeader({ title, description, actions, className }: { title: string; description?: React.ReactNode; actions?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-3", className)}>
+    <div className={cn("mb-7 flex flex-wrap items-end justify-between gap-3", className)}>
       <div className="min-w-0">
-        <h1 className="text-[24px] font-extrabold tracking-tight text-navy">{title}</h1>
-        {description && <p className="mt-0.5 text-[13px] text-ink-muted">{description}</p>}
+        <h1 className="text-[26px] font-bold tracking-tight text-ink">{title}</h1>
+        {description && <p className="mt-1 text-[14px] text-ink-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

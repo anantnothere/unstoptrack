@@ -10,7 +10,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DonutChart, EarningsChart, HBarChart, RiskBars, TrafficChart } from "@/components/charts";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TD, TH, THead, TR, EmptyRow } from "@/components/ui/table";
-import { NetworkGraphic } from "@/components/network";
 
 export default function AdminOverview() {
   const { f, setF, query } = useFilters();
@@ -19,13 +18,7 @@ export default function AdminOverview() {
   const k = data?.kpis || {};
   return (
     <>
-      <div className="relative mb-5 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface px-6 py-5">
-        <NetworkGraphic className="absolute -right-6 -top-10 w-[340px] opacity-70" />
-        <div className="relative">
-          <h1 className="text-[24px] font-extrabold tracking-tight text-navy">Partner network overview</h1>
-          <p className="mt-0.5 text-[13px] text-ink-muted">All figures are live database queries. Auto-refreshes every few seconds.</p>
-        </div>
-      </div>
+      <PageHeader title="Overview" description="Live figures across every campaign, partner and agency." />
       <FilterBar f={f} setF={setF} />
       <KpiGrid cols={6}>
         <Kpi loading={isLoading} label="Total partners" value={fmtNum(k.total_partners)} hint={`${fmtNum(k.active_partners)} active`} icon={<Users />} />
@@ -42,13 +35,13 @@ export default function AdminOverview() {
         <Kpi loading={isLoading} label="Earned (period)" value={fmtINR(k.total_earnings)} hint={`${fmtINR(k.pending_earnings)} pending`} />
       </KpiGrid>
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-3">
+      <div className="mt-6 grid gap-5 xl:grid-cols-3">
         <Card className="xl:col-span-2"><CardHeader title="Clicks & conversions" description="Valid clicks vs. recorded conversions per day" /><CardBody><TrafficChart data={data?.timeseries || []} /></CardBody></Card>
         <Card>
           <CardHeader title="Live activity" description="Latest persisted events" action={<Activity className="size-4 text-success" />} />
-          <div className="max-h-[290px] divide-y divide-line overflow-y-auto text-[12px]">
+          <div className="mt-2 max-h-[300px] divide-y divide-line/70 overflow-y-auto text-[12px]">
             {(live.data?.conversions || []).slice(0, 8).map((c: any) => (
-              <div key={c.conversion_code} className="flex items-center gap-2 px-4 py-2">
+              <div key={c.conversion_code} className="flex items-center gap-2 px-4 py-2.5">
                 <span className="size-1.5 rounded-full bg-brand" />
                 <div className="min-w-0 flex-1"><div className="truncate"><b>{c.partner_code}</b> · {titleCase(c.event_type)}</div><div className="truncate text-ink-faint">{c.campaign_name}</div></div>
                 <StatusBadge status={c.risk_level === "low" ? c.status : c.risk_level} />
@@ -56,8 +49,8 @@ export default function AdminOverview() {
               </div>
             ))}
             {(live.data?.alerts || []).map((a: any) => (
-              <Link key={a.id} href={`/admin/fraud/cases/${a.id}`} className="flex items-center gap-2 bg-danger-soft/50 px-4 py-2 text-danger">
-                <AlertTriangle className="size-3.5" /><span className="flex-1 truncate">{a.title}</span><span>{a.risk_score}</span>
+              <Link key={a.id} href={`/admin/fraud/cases/${a.id}`} className="flex items-center gap-2 px-4 py-2.5 hover:bg-canvas">
+                <AlertTriangle className="size-3.5 text-danger" /><span className="flex-1 truncate">{a.title}</span><span className="tabular text-danger">{a.risk_score}</span>
               </Link>
             ))}
             {!live.data?.conversions?.length && !live.data?.alerts?.length && <p className="px-4 py-8 text-center text-ink-faint">No events in the last 30 minutes</p>}
@@ -65,13 +58,13 @@ export default function AdminOverview() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
         <Card><CardHeader title="Conversions by event" /><CardBody><DonutChart data={data?.events || []} nameKey="event_type" dataKey="conversions" /></CardBody></Card>
         <Card><CardHeader title="Fraud risk distribution" description="Conversions by risk band" /><CardBody><RiskBars data={data?.risk || []} /></CardBody></Card>
         <Card><CardHeader title="Earnings trend" description="Commission accrued per day" /><CardBody><EarningsChart data={data?.timeseries || []} height={200} /></CardBody></Card>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <Card>
           <CardHeader title="Campaign performance" />
           <Table><THead><tr><TH>Campaign</TH><TH className="text-right">Clicks</TH><TH className="text-right">Conv.</TH><TH className="text-right">CR</TH><TH className="text-right">Earnings</TH></tr></THead>

@@ -9,16 +9,16 @@ export function Table({ className, ...p }: React.TableHTMLAttributes<HTMLTableEl
   );
 }
 export function THead(p: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className="border-b border-line bg-canvas/60 text-[12px] text-ink-muted" {...p} />;
+  return <thead className="border-b border-line text-[12px] text-ink-faint" {...p} />;
 }
 export function TH({ className, ...p }: React.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("px-4 py-2.5 font-medium whitespace-nowrap", className)} {...p} />;
+  return <th className={cn("px-4 py-2.5 font-normal whitespace-nowrap", className)} {...p} />;
 }
 export function TR({ className, ...p }: React.HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={cn("border-b border-line last:border-0 hover:bg-canvas/50", className)} {...p} />;
+  return <tr className={cn("border-b border-line/70 last:border-0 transition-colors hover:bg-canvas/70", className)} {...p} />;
 }
 export function TD({ className, ...p }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-2.5 align-middle text-ink", className)} {...p} />;
+  return <td className={cn("px-4 py-3 align-middle text-ink", className)} {...p} />;
 }
 export function EmptyRow({ cols, children }: { cols: number; children?: React.ReactNode }) {
   return <tr><td colSpan={cols} className="px-4 py-10 text-center text-sm text-ink-muted">{children || "No data yet"}</td></tr>;

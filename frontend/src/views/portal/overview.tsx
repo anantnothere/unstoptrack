@@ -41,7 +41,7 @@ export default function PortalOverview() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-extrabold tracking-tight text-navy">Hi {firstName}</h1>
+          <h1 className="text-[26px] font-bold tracking-tight text-ink">Hi {firstName}</h1>
           <p className="text-[14px] text-ink-muted">
             {me.agency ? `${me.agency.name}, your team's results` : "Here's what your sharing has earned so far."}
           </p>
@@ -131,7 +131,6 @@ function ShareCard({ items, loading, base }: { items?: any[]; loading: boolean; 
     <section aria-label="Share your link" className="relative overflow-hidden rounded-[20px] bg-navy p-6 text-white md:p-7">
       {/* the Unstop circle, borrowed from the logo */}
       <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-[320px] rounded-full bg-white/[0.07]" />
-      <span aria-hidden className="pointer-events-none absolute -right-6 -top-10 size-[150px] rounded-full border-[18px] border-brand/80" />
       <div className="relative">
         {loading ? <Skeleton className="h-40 bg-white/10" /> : !c ? (
           <div className="max-w-md py-4">
@@ -189,7 +188,7 @@ function LevelTrack({ n, loading }: { n: number; loading: boolean }) {
   return (
     <Card className="rounded-[20px] px-6 py-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[16px] font-bold">You're a <span className="text-navy">{lv.current.name}</span> partner</h2>
+        <h2 className="text-[16px] font-bold">You're a {lv.current.name} partner</h2>
         <p className="text-[13px] text-ink-muted">
           {loading ? "" : lv.next ? `${fmtNum(lv.toGo)} more successful ${lv.toGo === 1 ? "referral" : "referrals"} to reach ${lv.next.name}` : "Top level reached. Thank you!"}
         </p>

@@ -16,8 +16,8 @@
   --color-teal: #356B76;           /* network & attribution visuals */
   --color-teal-soft: #E6F0F1;
   --color-surface: #FFFFFF;
-  --color-canvas: #F5F7FA;         /* dashboard background */
-  --color-line: #E5E9EF;           /* borders */
+  --color-canvas: #F7F8FA;         /* dashboard background */
+  --color-line: #E8EBF0;           /* borders */
   --color-ink: #18212F;            /* main text */
   --color-ink-muted: #5B6677;
   --color-ink-faint: #8A94A6;
@@ -30,8 +30,8 @@
 
   --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius-card: 12px;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --radius-card: 14px;
+  --shadow-card: none;
   --shadow-pop: 0 10px 30px rgba(23, 74, 128, 0.14);
 }
 

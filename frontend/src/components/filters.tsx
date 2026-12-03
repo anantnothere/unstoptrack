@@ -25,7 +25,7 @@ export function FilterBar({ f, setF, show = ["date", "campaign", "partner", "age
   const agencies = useApi<{ items: { id: number; name: string }[] }>(show.includes("agency") ? "/api/admin/agencies" : null);
   const set = (k: keyof FilterState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value || undefined });
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-surface p-2.5">
+    <div className="mb-6 flex flex-wrap items-center gap-2">
       {show.includes("date") && (<>
         <Input type="date" aria-label="From date" className="h-8 w-[140px] text-[13px]" value={f.date_from || ""} onChange={set("date_from")} />
         <span className="text-ink-faint">→</span>
