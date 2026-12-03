@@ -42,7 +42,7 @@ export function CodeBlock({ code, className, label = "HTML" }: { code: string; c
   return (
     <div className={cn("overflow-hidden rounded-lg border border-[#1C2B44] bg-[#0F1B2D] text-[12px] text-[#D7E3F4]", className)}>
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-[11px] text-white/50">
-        <span className="uppercase tracking-wider">{label}</span>
+        <span>{label}</span>
         <button type="button" className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-white/70 hover:bg-white/10 hover:text-white"
           onClick={async () => { try { await navigator.clipboard.writeText(code); } catch {} setDone(true); setTimeout(() => setDone(false), 1500); }}>
           {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{done ? "Copied" : "Copy"}

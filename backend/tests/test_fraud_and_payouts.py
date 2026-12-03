@@ -90,8 +90,9 @@ def test_commission_lifecycle_and_payouts(admin):
     # invalid transition rejected
     assert admin.post(f"/api/admin/conversions/{ids[0]}/status", json={"status": "approved"}).status_code == 409
     e = c.get("/api/portal/earnings").json()["summary"]
-    assert (e["approved"], e["paid"], e["available_for_payout"]) == (15.0, 0.0, 15.0)
+    assert (e["total"], e["paid"]) == (15.0, 0.0) and "available_for_payout" not in e
     batch = admin.post("/api/admin/payouts/batches", json={}).json()
+    assert c.get("/api/portal/payouts").json()["items"] == []  # processing payouts are not shown to partners
     assert batch["total_amount"] == 15.0
     assert admin.post("/api/admin/payouts/batches", json={}).status_code == 409  # no double batching
     payout = admin.get("/api/admin/payouts", params={"batch_id": batch["batch_id"]}).json()["items"][0]
@@ -99,7 +100,7 @@ def test_commission_lifecycle_and_payouts(admin):
     assert admin.post(f"/api/admin/payouts/{payout['id']}/action", json={"action": "mark_paid", "reference": "UTR123"}).status_code == 200
     assert admin.post(f"/api/admin/payouts/{payout['id']}/action", json={"action": "mark_paid", "reference": "UTR123"}).status_code == 409
     e = c.get("/api/portal/earnings").json()["summary"]
-    assert (e["paid"], e["approved"]) == (15.0, 0.0)
+    assert (e["paid"], e["total"]) == (15.0, 15.0)
     assert [p["status"] for p in c.get("/api/portal/payouts").json()["items"]] == ["paid"]
     # Reverse a paid conversion -> clawback deducted from next balance
     assert admin.post(f"/api/admin/conversions/{ids[0]}/status", json={"status": "reversed"}).status_code == 200

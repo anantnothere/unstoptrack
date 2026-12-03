@@ -9,7 +9,7 @@ export function Table({ className, ...p }: React.TableHTMLAttributes<HTMLTableEl
   );
 }
 export function THead(p: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className="border-b border-line bg-canvas/60 text-[11px] uppercase tracking-wide text-ink-muted" {...p} />;
+  return <thead className="border-b border-line bg-canvas/60 text-[12px] text-ink-muted" {...p} />;
 }
 export function TH({ className, ...p }: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return <th className={cn("px-4 py-2.5 font-medium whitespace-nowrap", className)} {...p} />;

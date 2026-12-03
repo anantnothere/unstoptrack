@@ -1,64 +1,213 @@
 "use client";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Coins, MousePointerClick, Target } from "lucide-react";
+import { ArrowUpRight, Megaphone } from "lucide-react";
 import { useApi } from "@/lib/api";
-import { fmtINR, fmtNum, fmtPct } from "@/lib/utils";
+import { cn, fmtDate, fmtINR, fmtNum, fmtPct, titleCase } from "@/lib/utils";
 import { useMe } from "@/components/app-shell";
-import { Kpi, KpiGrid } from "@/components/kpi";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/misc";
 import { EmptyRow, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { TrafficChart } from "@/components/charts";
-import { StatusBadge } from "@/components/ui/badge";
-import { NetworkGraphic } from "@/components/network";
 import { useBase } from "./common";
+import { ShareButtons } from "./share";
+
+/** Levels by successful (approved) referrals. Purely motivational – commission is set per campaign. */
+const LEVELS = [
+  { name: "Starter", from: 0 },
+  { name: "Rising", from: 10 },
+  { name: "Pro", from: 50 },
+  { name: "Elite", from: 150 },
+];
+
+function levelFor(n: number) {
+  let i = 0;
+  LEVELS.forEach((l, j) => { if (n >= l.from) i = j; });
+  const next = LEVELS[i + 1];
+  const pct = next ? (n - LEVELS[i].from) / (next.from - LEVELS[i].from) : 1;
+  return { index: i, current: LEVELS[i], next, pct: Math.max(0, Math.min(1, pct)), toGo: next ? next.from - n : 0 };
+}
 
 export default function PortalOverview() {
   const me = useMe(); const base = useBase();
-  const { data, isLoading } = useApi<any>("/api/portal/overview", { live: true });
+  const { data } = useApi<any>("/api/portal/overview", { live: true });
   const live = useApi<any>("/api/portal/live", { live: true, refreshInterval: 5000 });
-  const k = live.data?.kpis || data?.kpis || {};
-  const scope = me.role === "agency" ? "your agency (owner + members)" : "your account";
+  const links = useApi<any>("/api/portal/links");
+  const k = live.data?.kpis || data?.kpis;
+  const firstName = me.name.split(" ")[0];
+
   return (
-    <>
-      <div className="relative mb-5 overflow-hidden rounded-[var(--radius-card)] bg-navy px-6 py-5 text-white">
-        <NetworkGraphic tone="dark" className="absolute -right-10 -top-16 w-[380px]" />
-        <div className="relative">
-          <div className="text-[11px] uppercase tracking-wider text-white/60">{me.agency ? `${me.agency.name} · ${me.agency.agency_code}` : me.partner?.partner_code}</div>
-          <h1 className="mt-1 text-[20px] font-semibold">Welcome back, {me.name.split(" ")[0]}</h1>
-          <p className="mt-0.5 text-[13px] text-white/70">Performance for {scope}. Updates automatically as conversions are confirmed.</p>
-          {me.role !== "agency_member" && <Button asChild size="sm" className="mt-3"><Link href={`${base}/marketplace`}>Find campaigns<ArrowRight /></Link></Button>}
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-navy">Hi {firstName}</h1>
+          <p className="text-[14px] text-ink-muted">
+            {me.agency ? `${me.agency.name}, your team's results` : "Here's what your sharing has earned so far."}
+          </p>
+        </div>
+        {me.role !== "agency_member" && (
+          <Button asChild variant="outline"><Link href={`${base}/marketplace`}><Megaphone />Find more campaigns</Link></Button>
+        )}
+      </header>
+
+      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
+        <ShareCard items={links.data?.items} loading={!links.data} base={base} />
+        <EarningsCard k={k} />
+      </div>
+
+      <LevelTrack n={k?.successful_conversions ?? 0} loading={!k} />
+
+      <Card>
+        <div className="grid grid-cols-2 divide-line md:grid-cols-4 md:divide-x">
+          {[
+            ["Link clicks", fmtNum(k?.total_clicks), "people who opened your links"],
+            ["Successful referrals", fmtNum(k?.successful_conversions), "confirmed by Unstop"],
+            ["Conversion rate", fmtPct(k?.conversion_rate), "successful ÷ clicks"],
+            ["QR scans", fmtNum(k?.qr_clicks), "from printed or shared QR codes"],
+          ].map(([label, value, hint]) => (
+            <div key={label} className="px-5 py-4">
+              <div className="text-[13px] font-medium text-ink-muted">{label}</div>
+              <div className="mt-0.5 text-[26px] font-bold tracking-tight tabular">{k ? value : <Skeleton className="h-8 w-16" />}</div>
+              <div className="text-[12px] text-ink-faint">{hint}</div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
+        <Card>
+          <CardHeader title="Your campaigns" description="Clicks, confirmed referrals and money earned per campaign"
+            action={<Button size="sm" variant="ghost" asChild><Link href={`${base}/campaigns`}>All campaigns<ArrowUpRight /></Link></Button>} />
+          <Table><THead><tr><TH>Campaign</TH><TH className="text-right">Clicks</TH><TH className="text-right">Successful</TH><TH className="text-right">Earned</TH></tr></THead>
+            <tbody>{(data?.campaigns || []).map((c: any) => (
+              <TR key={c.id}><TD className="font-medium">{c.name}</TD><TD className="text-right tabular">{fmtNum(c.clicks)}</TD>
+                <TD className="text-right tabular">{fmtNum(c.conversions)}</TD><TD className="text-right font-semibold tabular text-success">{fmtINR(c.earnings)}</TD></TR>))}
+              {data && !data.campaigns.length && <EmptyRow cols={4}>Nothing yet. Share a link and your first results appear here.</EmptyRow>}
+            </tbody></Table>
+        </Card>
+        <Card>
+          <CardHeader title="Latest successful referrals" />
+          <ul className="divide-y divide-line">
+            {(live.data?.recent || []).map((c: any) => (
+              <li key={c.conversion_code} className="flex items-center gap-3 px-5 py-3">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success-soft text-[13px] font-bold text-success">✓</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium">{titleCase(c.event_type.replace(/_completed|_submitted/, ""))}</div>
+                  <div className="truncate text-[12px] text-ink-faint">{c.campaign_name}, {fmtDate(c.created_at)}</div>
+                </div>
+                <span className="text-[13px] font-semibold tabular text-success">+{fmtINR(c.commission_amount)}</span>
+              </li>
+            ))}
+            {live.data && !live.data.recent.length && (
+              <li className="px-5 py-10 text-center text-[13px] text-ink-muted">Referrals appear here once Unstop confirms them.</li>
+            )}
+          </ul>
+        </Card>
+      </div>
+
+      <Card><CardHeader title="Last 30 days" description="Link clicks compared with confirmed referrals" /><CardBody><TrafficChart data={data?.timeseries || []} height={220} conversionsLabel="Successful referrals" /></CardBody></Card>
+    </div>
+  );
+}
+
+function ShareCard({ items, loading, base }: { items?: any[]; loading: boolean; base: string }) {
+  // one card per campaign: the link plus its matching QR link
+  const campaigns = useMemo(() => {
+    const by: Record<number, any> = {};
+    (items || []).forEach((l) => {
+      if (!l.can_promote) return;
+      by[l.campaign_id] = by[l.campaign_id] || { id: l.campaign_id, name: l.campaign_name, clicks: 0 };
+      if (l.channel === "link") { by[l.campaign_id].link = l; }
+      else { by[l.campaign_id].qr = l; }
+      by[l.campaign_id].clicks += l.clicks || 0;
+    });
+    return Object.values(by).filter((c: any) => c.link);
+  }, [items]);
+  const [sel, setSel] = useState(0);
+  const c: any = campaigns[Math.min(sel, Math.max(0, campaigns.length - 1))];
+
+  return (
+    <section aria-label="Share your link" className="relative overflow-hidden rounded-[20px] bg-navy p-6 text-white md:p-7">
+      {/* the Unstop circle, borrowed from the logo */}
+      <span aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-[320px] rounded-full bg-white/[0.07]" />
+      <span aria-hidden className="pointer-events-none absolute -right-6 -top-10 size-[150px] rounded-full border-[18px] border-brand/80" />
+      <div className="relative">
+        {loading ? <Skeleton className="h-40 bg-white/10" /> : !c ? (
+          <div className="max-w-md py-4">
+            <h2 className="display text-[30px]">Get your first link</h2>
+            <p className="mt-2 text-[14px] text-white/75">Join a campaign, then your personal link and QR code show up here, ready to share.</p>
+            <Button asChild className="mt-5"><Link href={`${base}/marketplace`}>Browse campaigns</Link></Button>
+          </div>
+        ) : (<>
+          <div className="text-[13px] text-white/70">Share your link for</div>
+          {campaigns.length > 1 ? (
+            <label className="mt-1 block max-w-[34rem]">
+              <span className="sr-only">Campaign to share</span>
+              <select value={sel} onChange={(e) => setSel(Number(e.target.value))}
+                className="w-full cursor-pointer appearance-none truncate bg-transparent pr-6 text-[28px] font-extrabold leading-tight tracking-tight text-white outline-none md:text-[32px]">
+                {campaigns.map((x: any, i: number) => <option key={x.id} value={i} className="text-ink">{x.name}</option>)}
+              </select>
+            </label>
+          ) : <h2 className="mt-1 max-w-[34rem] text-[28px] font-extrabold leading-tight tracking-tight md:text-[32px]">{c.name}</h2>}
+          <div className="mt-4 max-w-[34rem] truncate rounded-xl bg-white/10 px-4 py-3 text-[15px] font-medium text-white/95">{c.link.url}</div>
+          <div className="mt-4"><ShareButtons url={c.link.url} campaign={c.name} qrLinkId={c.qr?.id} tone="dark" /></div>
+          <p className="mt-4 text-[13px] text-white/65">{fmtNum(c.clicks)} {c.clicks === 1 ? "person has" : "people have"} opened this link so far.</p>
+        </>)}
+      </div>
+    </section>
+  );
+}
+
+function EarningsCard({ k }: { k: any }) {
+  const earned = k?.total_earnings ?? 0;
+  const paid = k?.paid_earnings ?? 0;
+  const paidPct = earned > 0 ? Math.min(100, (paid / earned) * 100) : 0;
+  return (
+    <Card className="flex flex-col justify-between rounded-[20px] p-6">
+      <div>
+        <div className="text-[14px] font-medium text-ink-muted">You've earned</div>
+        <div className="display mt-1 text-[46px] tabular text-ink">{k ? fmtINR(earned) : <Skeleton className="h-12 w-40" />}</div>
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-canvas" role="img" aria-label={`${Math.round(paidPct)}% paid out`}>
+          <div className="h-full rounded-full bg-success" style={{ width: `${paidPct}%` }} />
+        </div>
+        <div className="mt-2 flex justify-between text-[13px]">
+          <span className="text-ink-muted">Paid to you</span>
+          <span className="font-semibold tabular text-success">{fmtINR(paid)}</span>
         </div>
       </div>
-      <KpiGrid cols={5}>
-        <Kpi loading={isLoading} label="Total clicks" value={fmtNum(k.total_clicks)} icon={<MousePointerClick />} hint={`${fmtNum(k.qr_clicks)} from QR`} />
-        <Kpi loading={isLoading} label="Total referrals" value={fmtNum(k.total_referrals)} hint="people who converted" />
-        <Kpi loading={isLoading} label="Successful conversions" value={fmtNum(k.successful_conversions)} accent="success" icon={<Target />} hint="approved + paid" />
-        <Kpi loading={isLoading} label="Pending conversions" value={fmtNum(k.pending_conversions)} hint="under review" />
-        <Kpi loading={isLoading} label="Approved (unpaid)" value={fmtNum(k.approved_conversions)} />
-        <Kpi loading={isLoading} label="Conversion rate" value={fmtPct(k.conversion_rate)} />
-        <Kpi loading={isLoading} label="Total earnings" value={fmtINR(k.total_earnings)} accent="brand" icon={<Coins />} />
-        <Kpi loading={isLoading} label="Pending earnings" value={fmtINR(k.pending_earnings)} hint="not yet payable" />
-        <Kpi loading={isLoading} label="Approved earnings" value={fmtINR(k.approved_earnings)} hint="payable" />
-        <Kpi loading={isLoading} label="Paid earnings" value={fmtINR(k.paid_earnings)} accent="success" />
-      </KpiGrid>
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2"><CardHeader title="Clicks & conversions (30 days)" /><CardBody><TrafficChart data={data?.timeseries || []} /></CardBody></Card>
-        <Card><CardHeader title="Latest conversions" />
-          <div className="divide-y divide-line text-[12px]">
-            {(live.data?.recent || []).map((c: any) => (
-              <div key={c.conversion_code} className="flex items-center justify-between gap-2 px-4 py-2.5">
-                <div className="min-w-0"><div className="truncate font-medium">{c.campaign_name}</div><div className="text-ink-faint">{c.event_type.replace(/_/g, " ")}</div></div>
-                <div className="text-right"><div className="tabular">{fmtINR(c.commission_amount)}</div><StatusBadge status={c.status} label={c.status_label} /></div>
-              </div>))}
-            {!live.data?.recent?.length && <p className="px-4 py-10 text-center text-ink-faint">No conversions yet. Share your links to get started.</p>}
-          </div></Card>
+      <p className="mt-5 border-t border-line pt-4 text-[12px] leading-relaxed text-ink-muted">
+        A referral counts once Unstop confirms it. Earnings are paid out in batches to the UPI or bank account in your profile.
+      </p>
+    </Card>
+  );
+}
+
+function LevelTrack({ n, loading }: { n: number; loading: boolean }) {
+  const lv = levelFor(n);
+  const overall = (lv.index + lv.pct) / (LEVELS.length - 1);
+  return (
+    <Card className="rounded-[20px] px-6 py-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[16px] font-bold">You're a <span className="text-navy">{lv.current.name}</span> partner</h2>
+        <p className="text-[13px] text-ink-muted">
+          {loading ? "" : lv.next ? `${fmtNum(lv.toGo)} more successful ${lv.toGo === 1 ? "referral" : "referrals"} to reach ${lv.next.name}` : "Top level reached. Thank you!"}
+        </p>
       </div>
-      <Card className="mt-4"><CardHeader title="Campaign performance" action={<Button size="sm" variant="ghost" asChild><Link href={`${base}/campaigns`}>My campaigns<ArrowRight /></Link></Button>} />
-        <Table><THead><tr><TH>Campaign</TH><TH className="text-right">Clicks</TH><TH className="text-right">Conversions</TH><TH className="text-right">Pending</TH><TH className="text-right">Earnings</TH></tr></THead><tbody>
-          {(data?.campaigns || []).map((c: any) => <TR key={c.id}><TD className="font-medium">{c.name}</TD><TD className="text-right tabular">{fmtNum(c.clicks)}</TD><TD className="text-right tabular">{fmtNum(c.conversions)}</TD><TD className="text-right tabular">{fmtNum(c.pending)}</TD><TD className="text-right tabular">{fmtINR(c.earnings)}</TD></TR>)}
-          {data && !data.campaigns.length && <EmptyRow cols={5}>No activity yet.</EmptyRow>}
-        </tbody></Table></Card>
-    </>
+      <div className="relative mt-5 h-12">
+        <div className="absolute inset-x-[10px] top-[9px] h-[4px] rounded-full bg-canvas" />
+        <div className="absolute left-[10px] top-[9px] h-[4px] rounded-full bg-brand" style={{ width: `calc((100% - 20px) * ${Math.min(1, overall)})` }} />
+        {LEVELS.map((l, i) => (
+          <div key={l.name} className={cn("absolute top-0 flex flex-col",
+              i === 0 ? "items-start" : i === LEVELS.length - 1 ? "-translate-x-full items-end" : "-translate-x-1/2 items-center")}
+            style={{ left: i === 0 ? "0px" : i === LEVELS.length - 1 ? "100%" : `calc(10px + (100% - 20px) * ${i / (LEVELS.length - 1)})` }}>
+            <span className={cn("grid size-[22px] place-items-center rounded-full border-[3px]",
+              i <= lv.index ? "border-brand bg-navy" : "border-line bg-surface")} />
+            <span className={cn("mt-1 whitespace-nowrap text-[12px] leading-tight", i === lv.index ? "font-bold text-navy" : "text-ink-muted")}>{l.name}</span>
+            <span className="whitespace-nowrap text-[11px] leading-tight text-ink-faint">{l.from ? `${l.from}+ referrals` : "Start here"}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }

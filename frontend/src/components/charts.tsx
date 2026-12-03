@@ -5,13 +5,13 @@ import {
 } from "recharts";
 import { fmtINR, fmtNum, titleCase } from "@/lib/utils";
 
-export const CHART = { navy: "#174A80", yellow: "#FFB900", teal: "#356B76", grey: "#A9B4C4", red: "#C2410C", green: "#15803D", sky: "#6C9BCF" };
+export const CHART = { navy: "#1C4980", yellow: "#FFB900", teal: "#356B76", grey: "#A9B4C4", red: "#C2410C", green: "#15803D", sky: "#6C9BCF" };
 const PALETTE = [CHART.navy, CHART.yellow, CHART.teal, CHART.sky, CHART.grey, CHART.red];
 
 const tooltipStyle = { borderRadius: 8, border: "1px solid #E5E9EF", fontSize: 12, boxShadow: "0 6px 20px rgba(23,74,128,.12)" };
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 
-export function TrafficChart({ data, height = 240 }: { data: { date: string; clicks: number; conversions: number }[]; height?: number }) {
+export function TrafficChart({ data, height = 240, conversionsLabel = "Conversions" }: { data: { date: string; clicks: number; conversions: number }[]; height?: number; conversionsLabel?: string }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
@@ -25,7 +25,7 @@ export function TrafficChart({ data, height = 240 }: { data: { date: string; cli
         <Tooltip contentStyle={tooltipStyle} labelFormatter={(l) => shortDate(String(l))} />
         <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 12 }} />
         <Area yAxisId="l" type="monotone" dataKey="clicks" name="Clicks" stroke={CHART.navy} strokeWidth={1.8} fill="url(#gClicks)" />
-        <Line yAxisId="r" type="monotone" dataKey="conversions" name="Conversions" stroke={CHART.yellow} strokeWidth={2} dot={false} />
+        <Line yAxisId="r" type="monotone" dataKey="conversions" name={conversionsLabel} stroke={CHART.yellow} strokeWidth={2} dot={false} />
       </AreaChart>
     </ResponsiveContainer>
   );

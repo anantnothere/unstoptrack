@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { api, useApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { Logo, NetworkGraphic } from "./network";
+import { Logo } from "./network";
 import { Spinner } from "./ui/misc";
 
 export type Impersonation = {
@@ -132,12 +132,12 @@ export function AppShell({ area, children }: { area: "admin" | "partner" | "agen
 
   const sidebar = (
     <aside className="relative flex h-full w-[248px] flex-col overflow-hidden bg-navy text-white">
-      <NetworkGraphic tone="dark" className="absolute bottom-16 -left-16 w-[360px] opacity-50" />
+      <span aria-hidden className="pointer-events-none absolute -bottom-24 -left-28 size-[300px] rounded-full border-[46px] border-white/[0.06]" />
       <div className="relative flex items-center justify-between px-5 pb-4 pt-5">
         <Logo dark />
         <button className="rounded p-1 text-white/70 lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu"><X className="size-4" /></button>
       </div>
-      <div className="relative mx-5 mb-3 rounded-md bg-white/8 px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-white/70">{subtitle}</div>
+      <div className="relative mx-5 mb-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[12px] font-medium text-white/80"><span className="size-1.5 rounded-full bg-brand" />{subtitle}</div>
       <nav className="relative flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
         {nav.map((it) => {
           const active = it.href === `/${area}` ? pathname === it.href : pathname === it.href || pathname.startsWith(it.href + "/");

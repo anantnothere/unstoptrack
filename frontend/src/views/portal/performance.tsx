@@ -24,11 +24,11 @@ function Inner() {
   const k = data?.kpis || {};
   return (
     <>
-      <PageHeader title="Performance" description="Your clicks, conversions and commission. Conversions show as pending until reviewed."
+      <PageHeader title="Performance" description="Clicks on your links and the referrals Unstop has confirmed."
         actions={<Select className="w-56" value={campaign} onChange={(e) => { setCampaign(e.target.value); setPage(1); }} aria-label="Campaign"><option value="">All campaigns</option>{mine.data?.items.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>} />
       <KpiGrid cols={5}>
-        <Kpi label="Clicks" value={fmtNum(k.total_clicks)} hint={`${fmtNum(k.unique_clicks)} unique`} /><Kpi label="Conversions" value={fmtNum(k.total_conversions)} />
-        <Kpi label="Conversion rate" value={fmtPct(k.conversion_rate)} /><Kpi label="Pending" value={fmtNum(k.pending_conversions)} /><Kpi label="Earnings" value={fmtINR(k.total_earnings)} accent="brand" />
+        <Kpi label="Clicks" value={fmtNum(k.total_clicks)} hint={`${fmtNum(k.unique_clicks)} unique`} /><Kpi label="Successful" value={fmtNum(k.total_conversions)} />
+        <Kpi label="Conversion rate" value={fmtPct(k.conversion_rate)} />{k.show_pending ? <Kpi label="Awaiting confirmation" value={fmtNum(k.pending_conversions)} /> : <Kpi label="Successful referrals" value={fmtNum(k.successful_conversions)} />}<Kpi label="Earned" value={fmtINR(k.total_earnings)} accent="brand" />
       </KpiGrid>
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2"><CardHeader title="Daily trend (60 days)" /><CardBody><TrafficChart data={data?.timeseries || []} /></CardBody></Card>
@@ -39,7 +39,7 @@ function Inner() {
           <Table><THead><tr><TH>Member</TH><TH className="text-right">Clicks</TH><TH className="text-right">Conversions</TH><TH className="text-right">CR</TH><TH className="text-right">Earnings</TH></tr></THead><tbody>
             {data.members.map((m: any) => <TR key={m.id}><TD>{m.name} <span className="font-mono text-[11px] text-ink-faint">{m.partner_code}</span></TD><TD className="text-right tabular">{fmtNum(m.clicks)}</TD><TD className="text-right tabular">{fmtNum(m.conversions)}</TD><TD className="text-right tabular">{fmtPct(m.conversion_rate)}</TD><TD className="text-right tabular">{fmtINR(m.earnings)}</TD></TR>)}
           </tbody></Table></Card>)}
-      <Card className="mt-4"><CardHeader title="Conversions" action={<Select className="h-8 w-40 text-[13px]" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status"><option value="">All statuses</option>{["pending", "approved", "paid", "rejected", "reversed"].map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}</Select>} />
+      <Card className="mt-4"><CardHeader title="Conversions" action={<Select className="h-8 w-40 text-[13px]" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status"><option value="">All statuses</option>{(k.show_pending ? ["pending", "approved", "paid", "rejected", "reversed"] : ["approved", "paid"]).map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}</Select>} />
         <Table><THead><tr><TH>Reference</TH><TH>Campaign</TH><TH>Event</TH>{me.role === "agency" && <TH>Member</TH>}<TH className="text-right">Commission</TH><TH>Status</TH><TH>Date</TH></tr></THead><tbody>
           {conv.data?.items.map((c: any) => <TR key={c.conversion_code}><TD className="font-mono text-[12px]">{c.conversion_code}</TD><TD>{c.campaign_name}</TD><TD>{titleCase(c.event_type)}</TD>{me.role === "agency" && <TD className="font-mono text-[12px]">{c.partner_code}</TD>}
             <TD className="text-right tabular">{fmtINR(c.commission_amount)}</TD><TD><StatusBadge status={c.status} label={c.status_label} /></TD><TD className="text-ink-muted">{fmtDate(c.created_at, true)}</TD></TR>)}

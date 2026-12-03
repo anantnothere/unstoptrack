@@ -1,22 +1,24 @@
-import { Logo, NetworkGraphic } from "@/components/network";
+import { Logo } from "@/components/network";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-navy p-10 text-white lg:flex lg:flex-col">
+      <div className="relative hidden overflow-hidden bg-navy p-12 text-white lg:flex lg:flex-col">
         <Logo dark />
-        <NetworkGraphic tone="dark" className="absolute right-[-60px] top-24 w-[620px] opacity-90" />
-        <div className="relative mt-auto max-w-md">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] uppercase tracking-wider text-white/80">
-            <span className="size-1.5 rounded-full bg-brand" />Partner network intelligence
-          </div>
-          <h2 className="text-[28px] font-semibold leading-tight">Every referral, attributed.<br />Every partner, accountable.</h2>
-          <p className="mt-3 text-sm text-white/70">Campaigns, referral links, QR codes, first-party conversion pixels and admin-only fraud intelligence in one platform.</p>
+        {/* the logo's circle, scaled up as a quiet backdrop */}
+        <span aria-hidden className="absolute -right-40 top-1/2 size-[620px] -translate-y-1/2 rounded-full bg-white/[0.06]" />
+        <span aria-hidden className="absolute -right-24 top-1/2 size-[380px] -translate-y-1/2 rounded-full border-[2px] border-brand/60" />
+        <div className="relative mt-auto max-w-[30rem]">
+          <h2 className="display text-[44px]">Share Unstop.<br />Get credit for every student you bring.</h2>
+          <p className="mt-5 max-w-[26rem] text-[15px] leading-relaxed text-white/75">
+            One link or QR code per campaign. Every signup and registration that comes through it is traced back to you,
+            checked, and paid out.
+          </p>
         </div>
       </div>
       <div className="flex items-center justify-center bg-canvas px-4 py-10">
         <div className="w-full max-w-[420px]">
-          <div className="mb-6 lg:hidden"><Logo /></div>
+          <div className="mb-8 lg:hidden"><Logo /></div>
           {children}
         </div>
       </div>

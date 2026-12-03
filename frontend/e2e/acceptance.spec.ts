@@ -130,29 +130,37 @@ test("referral-to-conversion acceptance flow", async ({ browser }) => {
   });
   expect(dup).toEqual("skipped_duplicate");
 
-  // --- Each partner sees only their own conversion; admin sees both, correctly attributed
-  // application_submitted is not configured for this campaign, so only the signup becomes a conversion
-  await expect.poll(async () => (await pa.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()))).total).toBe(1);
-  const convA = await pa.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()));
-  await expect.poll(async () => (await pb.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()))).total).toBe(1);
-  const convB = await pb.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()));
-  expect(convA.items.map((c: any) => c.event_type)).toEqual(["signup_completed"]);
-  expect(convB.items.map((c: any) => c.event_type)).toEqual(["event_registration_completed"]);
-  expect(JSON.stringify(convA)).not.toMatch(/risk|fraud/i);
-
-  const adminConv = await admin.evaluate((cid) => fetch(`/api/admin/conversions?campaign_id=${cid}`).then((r) => r.json()), campaignId);
+  // --- Admin sees both conversions, correctly attributed (application_submitted isn't configured, so not created)
+  const adminConvs = () => admin.evaluate((cid) => fetch(`/api/admin/conversions?campaign_id=${cid}`).then((r) => r.json()), campaignId);
+  await expect.poll(async () => (await adminConvs()).total).toBe(2);
+  const adminConv = await adminConvs();
   const byClick = Object.fromEntries(adminConv.items.map((c: any) => [c.click_id + ":" + c.event_type, c]));
   expect(byClick[`${clickIds.A}:signup_completed`].partner_code).toEqual(idA);
   expect(byClick[`${clickIds.B}:event_registration_completed`].partner_code).toEqual(idB);
   expect(byClick[`${clickIds.A}:signup_completed`].commission_amount).toEqual(5);
   expect(byClick[`${clickIds.B}:event_registration_completed`].commission_amount).toEqual(15);
 
-  // Dashboards reflect it (pending until approved)
+  // --- Pending referrals are invisible to partners until the admin approves them
+  expect((await pa.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()))).total).toBe(0);
+  const ids = adminConv.items.map((c: any) => c.id);
+  await admin.evaluate((ids) => fetch("/api/admin/conversions/bulk", { method: "POST", headers: { "content-type": "application/json", "x-tt-csrf": "1" },
+    body: JSON.stringify({ ids, status: "approved" }) }), ids);
+
+  // --- Each partner now sees only their own, approved conversion
+  const convA = await pa.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()));
+  const convB = await pb.evaluate(() => fetch("/api/portal/conversions").then((r) => r.json()));
+  expect(convA.items.map((c: any) => c.event_type)).toEqual(["signup_completed"]);
+  expect(convB.items.map((c: any) => c.event_type)).toEqual(["event_registration_completed"]);
+  expect(JSON.stringify(convA)).not.toMatch(/risk|fraud/i);
+
+  // Dashboards reflect it: earned, not yet paid, and nothing "pending" is exposed
   await pa.goto("/partner");
-  await expect(pa.getByText("Pending earnings")).toBeVisible();
+  await expect(pa.getByText("You've earned")).toBeVisible();
+  await expect(pa.getByText("Latest successful referrals")).toBeVisible();
   const kA = await pa.evaluate(() => fetch("/api/portal/overview").then((r) => r.json()));
-  expect(kA.kpis.pending_earnings).toEqual(5);
+  expect(kA.kpis.total_earnings).toEqual(5);
   expect(kA.kpis.paid_earnings).toEqual(0);
+  expect(kA.kpis.pending_earnings).toBeUndefined();
 
   // --- Isolation: partners cannot reach admin pages or fraud intelligence
   await pb.goto("/admin/fraud");

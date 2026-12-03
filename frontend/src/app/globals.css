@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo";
 
 /* ------------------------------------------------------------------
    TrustTrack design tokens (single source of truth).
@@ -9,34 +10,41 @@
   --color-brand: #FFB900;          /* Unstop Yellow – primary CTAs, accents */
   --color-brand-hover: #F0AE00;
   --color-brand-soft: #FFF6DB;
-  --color-navy: #174A80;           /* sidebar, headings, brand */
-  --color-navy-deep: #103862;
-  --color-navy-soft: #E8EEF6;
+  --color-navy: #1C4980;           /* Unstop logo navy – sidebar, headings, brand */
+  --color-navy-deep: #133761;
+  --color-navy-soft: #E7EEF7;
   --color-teal: #356B76;           /* network & attribution visuals */
   --color-teal-soft: #E6F0F1;
   --color-surface: #FFFFFF;
-  --color-canvas: #F4F6F8;         /* dashboard background */
+  --color-canvas: #F5F7FA;         /* dashboard background */
   --color-line: #E5E9EF;           /* borders */
-  --color-ink: #202B3C;            /* main text */
+  --color-ink: #18212F;            /* main text */
   --color-ink-muted: #5B6677;
   --color-ink-faint: #8A94A6;
-  --color-success: #15803D;
-  --color-success-soft: #E9F7EE;
+  --color-success: #17845C;       /* earned / paid money only */
+  --color-success-soft: #E6F4EE;
   --color-warning: #B45309;
   --color-warning-soft: #FEF3E2;
   --color-danger: #B91C1C;
   --color-danger-soft: #FDECEC;
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius-card: 12px;
   --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
   --shadow-pop: 0 10px 30px rgba(23, 74, 128, 0.14);
 }
 
-html, body { background: var(--color-canvas); color: var(--color-ink); }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-size: 14px; }
-* { border-color: var(--color-line); }
+/* Base styles live in the base layer so Tailwind utilities (e.g. border-brand) can override them */
+@layer base {
+  html, body { background: var(--color-canvas); color: var(--color-ink); }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; font-size: 14px; }
+  *, ::before, ::after { border-color: var(--color-line); }
+}
 ::selection { background: var(--color-brand-soft); }
 .tabular { font-variant-numeric: tabular-nums; }
+h1, h2, h3, .display { letter-spacing: -0.015em; }
+.display { font-weight: 800; line-height: 1.02; }
+:focus-visible { outline: 2px solid var(--color-navy); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .recharts-cartesian-axis-tick-value { font-size: 11px; fill: var(--color-ink-faint); }

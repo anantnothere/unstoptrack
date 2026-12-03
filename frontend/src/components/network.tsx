@@ -22,21 +22,14 @@ export function NetworkGraphic({ className, tone = "light" }: { className?: stri
   );
 }
 
-export function Logo({ dark = false, className }: { dark?: boolean; className?: string }) {
+export function Logo({ dark = false, className, compact = false }: { dark?: boolean; className?: string; compact?: boolean }) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <svg viewBox="0 0 28 28" className="size-7" aria-hidden>
-        <line x1="7" y1="8" x2="20" y2="7" stroke={dark ? "rgba(255,255,255,.5)" : "#356B76"} strokeWidth="1.4" />
-        <line x1="7" y1="8" x2="13" y2="20" stroke={dark ? "rgba(255,255,255,.5)" : "#356B76"} strokeWidth="1.4" />
-        <line x1="20" y1="7" x2="13" y2="20" stroke={dark ? "rgba(255,255,255,.5)" : "#356B76"} strokeWidth="1.4" />
-        <circle cx="7" cy="8" r="3.2" fill={dark ? "#fff" : "#174A80"} />
-        <circle cx="20" cy="7" r="3.2" fill={dark ? "#fff" : "#174A80"} />
-        <circle cx="13" cy="20" r="4.2" fill="#FFB900" />
-      </svg>
-      <div className="leading-tight">
-        <div className={cn("text-[15px] font-semibold tracking-tight", dark ? "text-white" : "text-navy")}>TrustTrack</div>
-        <div className={cn("text-[10px] uppercase tracking-[0.14em]", dark ? "text-white/55" : "text-ink-faint")}>by Unstop</div>
-      </div>
+    <div className={cn("flex items-end gap-2.5", className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={dark ? "/unstop-logo-white.png" : "/unstop-logo.png"} alt="Unstop" width={compact ? 78 : 92} height={compact ? 31 : 37}
+        className={compact ? "h-[31px] w-auto" : "h-[37px] w-auto"} />
+      <span className={cn("mb-[3px] border-l pl-2.5 text-[13px] font-semibold leading-none tracking-tight",
+        dark ? "border-white/30 text-white/85" : "border-navy/25 text-navy")}>TrustTrack</span>
     </div>
   );
 }

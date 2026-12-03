@@ -61,7 +61,7 @@ export default function TrackingPage() {
           <p className="border-t border-line px-4 py-3 text-[12px] text-ink-muted">{data.noscript_note}</p></Card>
       </div>
 
-      <h2 className="mb-2.5 mt-6 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">2. Event-specific conversion pixels</h2>
+      <h2 className="mb-2.5 mt-7 text-[16px] font-bold text-ink">2. Event-specific conversion pixels</h2>
       <div className="grid gap-4 xl:grid-cols-2">
         {data.events.map((e: any) => (
           <Card key={e.key}>
@@ -120,7 +120,7 @@ function PostbackSection({ endpoint, stats }: { endpoint: string; stats?: any })
        "user_agent": "<student browser user-agent, optional>"}'`;
   return (
     <>
-      <h2 className="mb-2.5 mt-6 text-[12px] font-semibold uppercase tracking-wide text-ink-muted">3. Server-to-server postback (backend pixel)</h2>
+      <h2 className="mb-2.5 mt-7 text-[16px] font-bold text-ink">3. Server-to-server postback (backend pixel)</h2>
       <div className="grid gap-4 xl:grid-cols-2">
         <Card><CardHeader title="How Unstop's server reports a conversion" description="Alternative or backup to the browser pixel. Same attribution, de-duplication and fraud rules." />
           <CardBody className="space-y-3 text-[13px]">

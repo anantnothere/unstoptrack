@@ -53,6 +53,12 @@ def test_full_referral_to_conversion_flow(admin):
     assert [(r.click_id, r.partner_id, r.campaign_id, r.event_type) for r in rows] == [
         (cid_a, pa, camp["id"], "signup_completed"), (cid_b, pb, camp["id"], "event_registration_completed")]
 
+    # Pending conversions are not shown to partners until an admin approves them
+    assert A.get("/api/portal/conversions").json()["total"] == 0
+    assert "pending_earnings" not in A.get("/api/portal/overview").json()["kpis"]
+    ids = [x["id"] for x in admin.get("/api/admin/conversions").json()["items"]]
+    assert len(admin.post("/api/admin/conversions/bulk", json={"ids": ids, "status": "approved"}).json()["updated"]) == 2
+
     # 24-25. Each partner sees only their own conversion
     ca, cb = A.get("/api/portal/conversions").json(), B.get("/api/portal/conversions").json()
     assert ca["total"] == 1 and ca["items"][0]["event_type"] == "signup_completed"
@@ -61,9 +67,9 @@ def test_full_referral_to_conversion_flow(admin):
     # 26. Admin sees both
     assert admin.get("/api/admin/conversions").json()["total"] == 2
 
-    # 27. Earnings: ₹5 signup, ₹15 event registration – pending until approved, never "paid"
+    # 27. Earnings: ₹5 signup, ₹15 event registration – earned once approved, never "paid" until paid out
     ea, eb = A.get("/api/portal/earnings").json()["summary"], B.get("/api/portal/earnings").json()["summary"]
-    assert (ea["pending"], ea["paid"], eb["pending"]) == (5.0, 0.0, 15.0)
+    assert (ea["total"], ea["paid"], eb["total"]) == (5.0, 0.0, 15.0) and "pending" not in ea
 
     # 28. Duplicate events are prevented (reload of success page, and new event_id for same click+event)
     assert fire("signup_completed", cid_a, "EVT_signup_userA_1")["status"] == "duplicate_event"

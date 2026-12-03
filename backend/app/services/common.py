@@ -23,6 +23,8 @@ DEFAULT_SETTINGS: dict = {
     "dashboard_refresh_seconds": 10,
     "consent_required": False,
     "impersonation_default_mode": "view",
+    # Partners see only successful (approved/paid) referrals and money, and only completed payouts
+    "partner_show_pending": False,
     "impersonation_max_minutes": 30,
 }
 

@@ -20,6 +20,7 @@ class Filters:
     agency_id: int | None = None
     event_type: str | None = None
     status: str | None = None
+    statuses: list[str] | None = None  # restrict conversions to these statuses (partner-facing views)
     include_synthetic: bool = True
     params: dict = field(default_factory=dict)
 
@@ -43,6 +44,8 @@ class Filters:
         if kind == "conv":
             if self.event_type:
                 c.append(f"{alias}.event_type = :event_type"); p["event_type"] = self.event_type
+            if self.statuses is not None:
+                c.append(f"{alias}.status = ANY(:statuses)"); p["statuses"] = list(self.statuses) or ["-"]
             if self.status:
                 c.append(f"{alias}.status = :status"); p["status"] = self.status
         return " AND ".join(c) or "TRUE"

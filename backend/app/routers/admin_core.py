@@ -229,6 +229,7 @@ class SettingsIn(BaseModel):
     fraud_thresholds: dict | None = None
     fraud_hold_score: int | None = Field(None, ge=0, le=100)
     impersonation_default_mode: Literal["view", "manage"] | None = None
+    partner_show_pending: bool | None = None
     impersonation_max_minutes: int | None = Field(None, ge=5, le=120)
     auto_approve_low_risk: bool | None = None
     auto_approve_max_score: int | None = Field(None, ge=0, le=100)

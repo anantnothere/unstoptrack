@@ -194,7 +194,7 @@ def test_suspend_reactivate_remove_restore(admin):
     # TEST 10: reactivate keeps history and still-valid campaign access
     assert admin.post(f"/api/admin/partners/{pa}/status", json={"action": "reactivate"}).status_code == 200
     pc = login("lifea@test.dev", "Partner@123")
-    assert pc.get("/api/portal/conversions").json()["total"] == 1
+    assert admin.get("/api/admin/conversions", params={"partner_id": pa}).json()["total"] == 1
     assert [c["id"] for c in pc.get("/api/portal/my-campaigns").json()["items"]] == [camp["id"]]
     # TEST 11: remove -> preview, confirmation, history kept, login blocked
     prev = admin.get(f"/api/admin/partners/{pa}/removal-preview").json()
@@ -265,3 +265,31 @@ def test_mini_admin_permissions_and_scope(admin):
     for path in ("/api/admin/partners", f"/api/admin/partners/{pin}", "/api/admin/team"):
         assert pc.get(path).status_code == 403
     assert pc.post(f"/api/admin/partners/{pout}/impersonate", json={"reason": "escalate!"}).status_code == 403
+
+
+def test_partners_see_only_successful_referrals_and_completed_payouts(admin):
+    camp = make_campaign(admin)
+    pa = active_partner(admin, "visa", camp)
+    pc = login("visa@test.dev", "Partner@123")
+    link = pc.post(f"/api/portal/campaigns/{camp['id']}/links").json()["items"][0]["url"]
+    for i in range(3):
+        fire("signup_completed", visit(link, f"203.0.113.{120 + i}"), f"EVT_vis_{i}")
+    ids = [x["id"] for x in admin.get("/api/admin/conversions").json()["items"]]
+    admin.post(f"/api/admin/conversions/{ids[0]}/status", json={"status": "approved"})
+    admin.post(f"/api/admin/conversions/{ids[1]}/status", json={"status": "rejected"})
+    # one approved, one rejected, one pending: the partner sees only the approved one, everywhere
+    assert pc.get("/api/portal/conversions").json()["total"] == 1
+    assert pc.get("/api/portal/conversions", params={"status": "pending"}).json()["total"] == 0
+    k = pc.get("/api/portal/overview").json()["kpis"]
+    assert k["successful_conversions"] == 1 and k["total_earnings"] == 5.0 and k["show_pending"] is False
+    assert not {"pending_conversions", "pending_earnings", "approved_earnings", "rejected_conversions"} & set(k)
+    assert [r for r in pc.get("/api/portal/live").json()["recent"] if r["status"] != "approved"] == []
+    camp_row = pc.get("/api/portal/my-campaigns").json()["items"][0]["stats"]
+    assert "pending" not in camp_row and camp_row["conversions"] == 1
+    assert pc.get("/api/portal/earnings").json()["summary"] == {"total": 5.0, "paid": 0.0, "show_pending": False}
+    body = (pc.get("/api/portal/overview").text + pc.get("/api/portal/performance").text + pc.get("/api/portal/earnings").text)
+    assert '"pending' not in body
+    # the admin can switch the old behaviour back on
+    admin.put("/api/admin/settings", json={"partner_show_pending": True})
+    assert pc.get("/api/portal/conversions").json()["total"] == 3
+    assert pc.get("/api/portal/overview").json()["kpis"]["pending_conversions"] == 1

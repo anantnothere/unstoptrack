@@ -52,6 +52,12 @@ function System() {
         <Field label="Min seconds click → conversion"><Input type="number" value={s.min_seconds_click_to_conversion} onChange={num("min_seconds_click_to_conversion")} /></Field>
         <Field label="Dashboard refresh (s)"><Input type="number" value={s.dashboard_refresh_seconds} onChange={num("dashboard_refresh_seconds")} /></Field>
       </CardBody></Card>
+      <Card><CardHeader title="What partners can see" description="Applies to partner, agency and member dashboards." /><CardBody className="space-y-2">
+        <Checkbox label="Show partners their pending referrals, unconfirmed earnings and payouts in progress"
+          checked={!!s.partner_show_pending} onChange={(e) => setS({ ...s, partner_show_pending: e.target.checked })} />
+        <p className="text-[12px] text-ink-muted">Off (recommended): partners only see referrals you have approved, money earned from them, and completed payouts.
+          Pending and rejected items stay internal and are never sent to their browser.</p>
+      </CardBody></Card>
       <Card><CardHeader title="Partner impersonation" description="Applies to “Login as Partner”." /><CardBody className="grid grid-cols-2 gap-3">
         <Field label="Default mode"><select className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" value={s.impersonation_default_mode}
           onChange={(e) => setS({ ...s, impersonation_default_mode: e.target.value })}><option value="view">View only</option><option value="manage">Support / Manage</option></select></Field>

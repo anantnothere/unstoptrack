@@ -52,21 +52,57 @@ def _own_campaign(db: Session, cid: int, p: Partner) -> Campaign:
     return c
 
 
+# ---------------------------------------------------------------- partner visibility
+SUCCESS = ["approved", "paid"]
+PENDING_KPIS = {"pending_conversions", "pending_earnings", "approved_earnings", "approved_conversions",
+                "rejected_conversions", "reversed_conversions"}
+
+
+def show_pending(db: Session) -> bool:
+    return bool(get_setting(db, "partner_show_pending"))
+
+
+def pf(db: Session, **kw) -> analytics.Filters:
+    """Partner-facing filters. Unless the admin enables it, only successful (approved/paid)
+    conversions and their money are ever counted or returned."""
+    return analytics.Filters(statuses=None if show_pending(db) else SUCCESS, **kw)
+
+
+def pkpis(db: Session, f: analytics.Filters) -> dict:
+    k = analytics.kpis(db, f, admin=False)
+    if not show_pending(db):
+        k = {key: v for key, v in k.items() if key not in PENDING_KPIS}
+    k["show_pending"] = show_pending(db)
+    return k
+
+
+def pcampaigns(db: Session, f: analytics.Filters) -> list[dict]:
+    rows = analytics.by_campaign(db, f)
+    if not show_pending(db):
+        for r in rows:
+            r.pop("pending", None)
+            r.pop("approved", None)
+    return rows
+
+
 # ---------------------------------------------------------------- overview & live
 @router.get("/overview")
 def overview(p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
-    f = analytics.Filters(partner_ids=scope_ids(db, p))
-    return {"kpis": analytics.kpis(db, f, admin=False), "timeseries": analytics.timeseries(db, f),
-            "campaigns": analytics.by_campaign(db, f), "events": analytics.by_event(db, f),
+    f = pf(db, partner_ids=scope_ids(db, p))
+    return {"kpis": pkpis(db, f), "timeseries": analytics.timeseries(db, f),
+            "campaigns": pcampaigns(db, f), "events": analytics.by_event(db, f),
             "refresh_seconds": get_setting(db, "dashboard_refresh_seconds")}
 
 
 @router.get("/live")
 def live(p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
     ids = scope_ids(db, p)
-    f = analytics.Filters(partner_ids=ids)
-    recent = db.query(Conversion).filter(Conversion.partner_id.in_(ids)).order_by(Conversion.id.desc()).limit(8).all()
-    return {"kpis": analytics.kpis(db, f, admin=False), "recent": [conversion_partner_out(v) for v in recent]}
+    f = pf(db, partner_ids=ids)
+    q = db.query(Conversion).filter(Conversion.partner_id.in_(ids))
+    if not show_pending(db):
+        q = q.filter(Conversion.status.in_(SUCCESS))
+    recent = q.order_by(Conversion.id.desc()).limit(8).all()
+    return {"kpis": pkpis(db, f), "recent": [conversion_partner_out(v) for v in recent]}
 
 
 # ---------------------------------------------------------------- marketplace & applications
@@ -98,8 +134,8 @@ def campaign_detail(cid: int, p: Partner = Depends(require_promoter), db: Sessio
     data = campaign_public_summary(c)
     if mode == "approved":
         data = campaign_out(c)  # full commission rules only once approved
-        f = analytics.Filters(partner_ids=[p.id], campaign_id=c.id)
-        data["my_stats"] = analytics.kpis(db, f, admin=False)
+        f = pf(db, partner_ids=[p.id], campaign_id=c.id)
+        data["my_stats"] = pkpis(db, f)
         data["links"] = [link_out(l) for l in db.query(ReferralLink).filter_by(campaign_id=c.id, partner_id=p.id).all()]
     else:
         data["terms"] = c.terms
@@ -169,7 +205,7 @@ def invitation(cid: int, body: InviteDecisionIn, p: Partner = Depends(require_pr
 def my_campaigns(p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
     rows = db.query(CampaignAssignment).filter(CampaignAssignment.partner_id == p.id,
                                                CampaignAssignment.status.in_(["active", "invited"])).all()
-    stats = {r["id"]: r for r in analytics.by_campaign(db, analytics.Filters(partner_ids=[p.id]))}
+    stats = {r["id"]: r for r in pcampaigns(db, pf(db, partner_ids=[p.id]))}
     out = []
     for a in rows:
         c = a.campaign
@@ -274,6 +310,8 @@ def my_conversions(campaign_id: int | None = None, status: str | None = None, pa
                    p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
     ids = scope_ids(db, p)
     q = db.query(Conversion).filter(Conversion.partner_id.in_(ids))
+    if not show_pending(db):
+        q = q.filter(Conversion.status.in_(SUCCESS))
     if campaign_id:
         q = q.filter(Conversion.campaign_id == campaign_id)
     if status:
@@ -285,9 +323,9 @@ def my_conversions(campaign_id: int | None = None, status: str | None = None, pa
 
 @router.get("/performance")
 def performance(campaign_id: int | None = None, p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
-    f = analytics.Filters(partner_ids=scope_ids(db, p), campaign_id=campaign_id)
-    out = {"kpis": analytics.kpis(db, f, admin=False), "timeseries": analytics.timeseries(db, f, days=60),
-           "campaigns": analytics.by_campaign(db, f), "events": analytics.by_event(db, f)}
+    f = pf(db, partner_ids=scope_ids(db, p), campaign_id=campaign_id)
+    out = {"kpis": pkpis(db, f), "timeseries": analytics.timeseries(db, f, days=60),
+           "campaigns": pcampaigns(db, f), "events": analytics.by_event(db, f)}
     if p.kind == "agency":
         rows = analytics.by_partner(db, f, limit=500)
         out["members"] = [{k: r[k] for k in ("id", "partner_code", "name", "kind", "clicks", "conversions",
@@ -311,19 +349,26 @@ def earnings(request: Request, p: Partner = Depends(require_promoter), db: Sessi
         Earning.partner_id.in_(ids), Earning.status == "approved", Earning.payout_id.is_(None)).scalar()
     in_payout = db.query(func.coalesce(func.sum(Earning.amount), 0)).filter(
         Earning.partner_id.in_(ids), Earning.status == "approved", Earning.payout_id.isnot(None)).scalar()
-    f = analytics.Filters(partner_ids=ids)
-    return {"summary": {"pending": by.get("pending", 0.0), "approved": by.get("approved", 0.0),
-                        "paid": by.get("paid", 0.0), "available_for_payout": float(payable_unbatched),
-                        "processing_payout": float(in_payout),
-                        "total": by.get("pending", 0.0) + by.get("approved", 0.0) + by.get("paid", 0.0)},
-            "by_campaign": analytics.by_campaign(db, f), "timeseries": analytics.timeseries(db, f, days=60)}
+    f = pf(db, partner_ids=ids)
+    if show_pending(db):
+        summary = {"pending": by.get("pending", 0.0), "approved": by.get("approved", 0.0),
+                   "paid": by.get("paid", 0.0), "available_for_payout": float(payable_unbatched),
+                   "processing_payout": float(in_payout),
+                   "total": by.get("pending", 0.0) + by.get("approved", 0.0) + by.get("paid", 0.0)}
+    else:  # only money that is earned (approved) or already paid
+        summary = {"total": by.get("approved", 0.0) + by.get("paid", 0.0), "paid": by.get("paid", 0.0)}
+    summary["show_pending"] = show_pending(db)
+    return {"summary": summary, "by_campaign": pcampaigns(db, f), "timeseries": analytics.timeseries(db, f, days=60)}
 
 
 @router.get("/payouts")
 def payouts(request: Request, p: Partner = Depends(require_promoter), db: Session = Depends(get_db)):
     _financial_guard(request, db)
     ids = scope_ids(db, p)
-    rows = db.query(Payout).filter(Payout.partner_id.in_(ids)).order_by(Payout.id.desc()).all()
+    q = db.query(Payout).filter(Payout.partner_id.in_(ids))
+    if not show_pending(db):
+        q = q.filter(Payout.status == "paid")  # processing payouts stay internal until completed
+    rows = q.order_by(Payout.id.desc()).all()
     return {"items": [{"payout_code": x.payout_code, "amount": float(x.amount), "status": x.status, "method": x.method,
                        "reference": x.reference, "partner_code": x.partner.partner_code,
                        "created_at": dt(x.created_at), "paid_at": dt(x.paid_at)} for x in rows]}
@@ -396,7 +441,7 @@ class MemberInviteIn(BaseModel):
 @agency.get("/members")
 def members(owner: Partner = Depends(require_agency_owner), db: Session = Depends(get_db)):
     rows = db.query(AgencyMember).filter_by(agency_id=owner.agency_id).all()
-    stats = {r["id"]: r for r in analytics.by_partner(db, analytics.Filters(partner_ids=[m.partner_id for m in rows]), limit=1000)}
+    stats = {r["id"]: r for r in analytics.by_partner(db, pf(db, partner_ids=[m.partner_id for m in rows]), limit=1000)}
     out = []
     for m in rows:
         asg = db.query(CampaignAssignment).filter_by(partner_id=m.partner_id).filter(CampaignAssignment.status == "active").all()

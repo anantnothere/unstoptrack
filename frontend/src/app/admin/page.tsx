@@ -22,8 +22,7 @@ export default function AdminOverview() {
       <div className="relative mb-5 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface px-6 py-5">
         <NetworkGraphic className="absolute -right-6 -top-10 w-[340px] opacity-70" />
         <div className="relative">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-teal">Admin Console</div>
-          <h1 className="mt-1 text-[20px] font-semibold text-navy">Partner network overview</h1>
+          <h1 className="text-[24px] font-extrabold tracking-tight text-navy">Partner network overview</h1>
           <p className="mt-0.5 text-[13px] text-ink-muted">All figures are live database queries. Auto-refreshes every few seconds.</p>
         </div>
       </div>

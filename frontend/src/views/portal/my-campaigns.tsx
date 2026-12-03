@@ -11,6 +11,7 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { CopyButton, EmptyState } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { useBase } from "./common";
+import { ShareButtons } from "./share";
 
 export default function MyCampaigns() {
   const base = useBase(); const me = useMe();
@@ -36,14 +37,14 @@ export default function MyCampaigns() {
                   {c.rules && <div className="mt-2 flex flex-wrap gap-1">{c.rules.map((r: any) => <Badge key={r.id} tone="neutral">{r.event_name}: {r.commission_type === "percentage" ? `${r.percentage}%` : fmtINR(r.amount)}</Badge>)}</div>}
                 </div>
                 <div className="grid grid-cols-4 gap-4 text-center">
-                  {[["Clicks", fmtNum(c.stats?.clicks)], ["Conv.", fmtNum(c.stats?.conversions)], ["Pending", fmtNum(c.stats?.pending)], ["Earnings", fmtINR(c.stats?.earnings)]].map(([l, v]) => (
+                  {[["Clicks", fmtNum(c.stats?.clicks)], ["Successful", fmtNum(c.stats?.conversions)], ...(c.stats?.pending !== undefined ? [["Awaiting", fmtNum(c.stats?.pending)]] : []), ["Earned", fmtINR(c.stats?.earnings)]].map(([l, v]) => (
                     <div key={l}><div className="text-[15px] font-semibold tabular">{v}</div><div className="text-[11px] text-ink-faint">{l}</div></div>))}
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                 {c.assignment_status === "invited" ? <Button size="sm" asChild><Link href={`${base}/marketplace/${c.id}`}>Respond to invitation</Link></Button>
-                  : link ? (<><code className="rounded bg-canvas px-2 py-1 text-[12px]">{link.url}</code><CopyButton value={link.url} label="Copy URL" />
-                    <Button size="sm" variant="outline" asChild><Link href={`${base}/qr`}>QR code</Link></Button>
+                  : link ? (<><code className="min-w-0 max-w-full truncate rounded-lg bg-canvas px-2.5 py-1.5 text-[12px]">{link.url}</code>
+                    <ShareButtons url={link.url} campaign={c.name} qrLinkId={c.links?.find((l: any) => l.channel === "qr")?.id} size="sm" />
                     <Button size="sm" variant="ghost" asChild><Link href={`${base}/performance?campaign=${c.id}`}>Performance</Link></Button></>)
                   : c.can_promote && <Button size="sm" onClick={() => gen(c.id)}>Generate referral link</Button>}
               </div>

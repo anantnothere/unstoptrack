@@ -7,11 +7,11 @@ export function Kpi({ label, value, hint, icon, accent, loading }: {
   return (
     <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3.5 shadow-[var(--shadow-card)]">
       {accent && <span className={cn("absolute left-0 top-0 h-full w-[3px]", accent === "brand" && "bg-brand", accent === "danger" && "bg-danger", accent === "success" && "bg-success")} />}
-      <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+      <div className="flex items-center justify-between text-[12px] font-medium text-ink-muted">
         <span className="truncate">{label}</span>
         {icon && <span className="text-ink-faint [&_svg]:size-3.5">{icon}</span>}
       </div>
-      <div className="mt-1.5 text-[22px] font-semibold leading-tight text-ink tabular">
+      <div className="mt-1 text-[24px] font-bold leading-tight tracking-tight text-ink tabular">
         {loading ? <Skeleton className="h-7 w-20" /> : value}
       </div>
       {hint && <div className="mt-0.5 truncate text-[11px] text-ink-faint">{hint}</div>}
